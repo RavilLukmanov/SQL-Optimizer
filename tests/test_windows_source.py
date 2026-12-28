@@ -26,7 +26,7 @@ class WindowsReference(unittest.TestCase):
     def test_text_copy(self):
         self.assertEqual(CS.count('[STAThread]'),1)
         self.assertEqual(CS.count('static void Main('),1)
-        self.assertGreaterEqual(CS.count('            check('),96)
+        self.assertGreaterEqual(CS.count('            check('),98)
         self.assertNotRegex(CS,r'System\.(IO|Net|Data|Diagnostics)|DllImport|WebBrowser|Process\.Start')
 
     def test_reference_plan(self):

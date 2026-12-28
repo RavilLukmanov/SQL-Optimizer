@@ -2,11 +2,11 @@
 
 **Offline Oracle SQL review and execution-plan workbench.** It helps investigate a query before changing it, using text, schema metadata and pasted DBMS_XPLAN output. No cloud AI, database login, telemetry or arbitrary query execution.
 
-[Русский README](README.ru.md) · [Windows source (V31)](windows/Program.cs) · [Windows build guide (Russian)](windows/Build-Windows-RU.txt)
+[Русский README](README.ru.md) · [Windows source (V32)](windows/Program.cs) · [Windows build guide (Russian)](windows/Build-Windows-RU.txt)
 
 ## Choose an edition
 
-| Python/browser workbench | Windows C# (V31) |
+| Python/browser workbench | Windows C# (V32) |
 | --- | --- |
 | SQLGlot-based static review, schema import, guarded alternatives, plan comparison, generated verification text, fixed synthetic DuckDB demonstrations | Single-file WinForms application; static Oracle SQL hints, pasted CSV metadata, guarded TRUNC date-range candidate, plan comparison, generated verification text and a complete synthetic tutorial |
 | Python 3.12; SQLGlot and DuckDB; local browser | Visual Studio 2022, C# 7.3, .NET Framework 4.8; no NuGet or Python required |
@@ -59,4 +59,6 @@ Report a reproducible issue with a small synthetic SQL / plan example, expected 
 Source code is MIT-licensed. SQLGlot and DuckDB are separate dependencies with their own licenses; no third-party binaries are bundled.
 
 
-Schema review: OWNER-qualified names match exactly; an unqualified name is matched only when its supplied basename is unique. Confirm CURRENT_SCHEMA and synonyms yourself. The dictionary export includes KEY_SIZE; only complete, enabled, validated, non-deferrable PK/UK constraints count as unique. Older incomplete exports do not certify uniqueness. TRUNC alternatives warn about functional indexes. See [historical synthetic measurements](docs/measurements.md).
+Schema review: OWNER-qualified names match exactly; an unqualified name prefers an explicitly supplied exact key; otherwise its basename must be unique. Confirm CURRENT_SCHEMA and synonyms yourself. The dictionary export includes KEY_SIZE; only complete, enabled, validated, non-deferrable PK/UK constraints count as unique. Older incomplete exports do not certify uniqueness. TRUNC alternatives warn about functional indexes. See [historical synthetic measurements](docs/measurements.md).
+
+Conservative coverage: LEFT JOIN null-rejection hints do not infer general function behavior (including UPPER, SUBSTR, TO_CHAR, REGEXP_LIKE), arithmetic expressions, or OR branches. Disconnected-source detection applies to direct comma/CROSS sources; explicit JOIN ... ON 1=1 is not covered. Absence of a warning is not evidence of safety. Real Oracle 12c execution of dictionary.sql and the generated comparison scripts, and launching the Windows GUI, remain unverified. Next validation: the synthetic Oracle lab, dictionary export, and one generated bag-comparison script.

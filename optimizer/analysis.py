@@ -270,7 +270,7 @@ def analyze(sql, dialect="oracle", schema=None):
             return False
         if not tables[0].db:
             key, _ = schema_object(data, tables[0].name)
-            if key:
+            if key and ("." in key or any(k.endswith("." + key) for k in data)):
                 reason += f" Имя без OWNER сопоставлено с {key} только по загруженной схеме; подтвердите CURRENT_SCHEMA, синонимы и физический источник."
         if "TRUNC" in pattern.upper():
             reason += " Проверьте функциональный индекс по TRUNC: диапазон может лишить доступа по этому индексу."
@@ -350,6 +350,10 @@ def analyze(sql, dialect="oracle", schema=None):
                     uncertain = True
                     break
                 cols = list(term.find_all(E.Column))
+                # One unqualified column cannot by itself connect two sources.
+                # Preserve uncertainty for predicates with multiple references.
+                if len(cols)==1 and not cols[0].table and not cols[0].db and not cols[0].catalog:
+                    continue
                 group = {c.table.upper() for c in cols}
                 if any(c.db or c.catalog for c in cols) or not group <= set(names):
                     uncertain = True
@@ -408,11 +412,16 @@ def analyze(sql, dialect="oracle", schema=None):
             if negated:
                 term = term.this.unnest()
             if isinstance(term,(E.EQ,E.NEQ,E.GT,E.GTE,E.LT,E.LTE)):
-                # Quantified ALL (including empty subqueries) can be TRUE
-                # even for NULL. Do not equate it with scalar comparison.
+                # NULL compared with ANY is UNKNOWN for nonempty input and
+                # FALSE for empty input. NOT(ANY) can be TRUE for empty input,
+                # as can ALL. Only positive ANY with a strict left side counts.
+                if isinstance(term.right,E.Any):
+                    return not negated and strict_right(term.left)
                 if term.find(E.All,E.Any):
                     return False
                 return strict_right(term.left) or strict_right(term.right)
+            if isinstance(term,E.Escape) and isinstance(term.this,E.Like) and isinstance(term.expression,E.Literal):
+                term = term.this
             if isinstance(term,E.Like):
                 return strict_right(term.this) or strict_right(term.expression)
             if isinstance(term,E.In):

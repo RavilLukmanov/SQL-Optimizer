@@ -1,4 +1,4 @@
-﻿// SQL Optimizer V31 | Windows Forms | .NET Framework 4.8 | C# 7.3
+﻿// SQL Optimizer V32 | Windows Forms | .NET Framework 4.8 | C# 7.3
 // Complete file. No database, network, file access or query execution.
 using System;
 using System.Collections.Generic;
@@ -102,10 +102,12 @@ namespace SqlOptimizerOffline
                     output.AppendLine("Показано только 60 срабатываний этого правила.").AppendLine();
                     break;
                 }
-                for (; cursor < m.Index; cursor++) if (sql[cursor] == '\n' ||
+                Group keyword = m.Groups["position"];
+                int position = keyword.Success ? keyword.Index : m.Index;
+                for (; cursor < position; cursor++) if (sql[cursor] == '\n' ||
                     (sql[cursor] == '\r' && (cursor+1 == sql.Length || sql[cursor+1] != '\n')))
                     { line++; lineStart = cursor+1; }
-                output.AppendLine("Строка " + line + ", позиция " + (m.Index-lineStart+1) + "  ·  " + info).AppendLine();
+                output.AppendLine("Строка " + line + ", позиция " + (position-lineStart+1) + "  ·  " + info).AppendLine();
             }
         }
 
@@ -281,7 +283,7 @@ FROM v26_counts;";
                 "SUBSTR. В фильтре префикс может вычисляться для многих строк. Сверьте filter и A-Rows дочерней операции. Проверьте длину и NULL.");
             Hint(b,s,start+"NVL"+arg,
                 "NVL. Подстановка может объединить NULL с реальным значением. Проверьте типы и преобразования в access/filter.");
-            Hint(b,s,@"\A\s*WITH\s+"+IdText+@"\s+AS\s*\(",
+            Hint(b,s,@"\A\s*(?<position>WITH)\s+"+IdText+@"\s+AS\s*\(",
                 "CTE. WITH не гарантирует однократное вычисление. Проверьте TEMP TABLE TRANSFORMATION, повторные ветви и Starts.");
             Hint(b,s,@"(?<![\w$#])UNION\s+ALL(?![\w$#])",
                 "Ветви UNION ALL сохраняют дубли. Проверьте пересечение условий и A-Rows каждой ветви. UNION меняет кратность.");
@@ -289,7 +291,7 @@ FROM v26_counts;";
             const string table=@"(?:"+IdText+@"\.)?"+IdText;
             string outer=@"\A\s*SELECT\s+(?:\*|"+IdText+@"\."+IdText+@")\s+FROM\s+"+table+
                 @"\s+(?<oa>"+IdText+@")\s+WHERE\s+(?:NOT\s+)?";
-            string inner=@"EXISTS\s*\(\s*SELECT\s+(?:1|\*)\s+FROM\s+"+table+
+            string inner=@"(?<position>EXISTS)\s*\(\s*SELECT\s+(?:1|\*)\s+FROM\s+"+table+
                 @"\s+(?!\k<oa>(?![\w$#]))(?<ia>"+IdText+@")\s+WHERE\s+";
             string i=@"\k<ia>\."+IdText, o=@"\k<oa>\."+IdText;
             Hint(b,s,outer+inner+"(?:"+i+@"\s*=\s*"+o+"|"+o+@"\s*=\s*"+i+@")\s*\)\s*;?\s*\z",
@@ -683,9 +685,11 @@ FROM v26_counts;";
             check(reportHints("SELECT NVL(t.n,0) FROM t").Contains("NVL."));
             check(!reportHints("SELECT TO_DATE(:d,'YYYY') FROM dual").Contains("TO_DATE."));
             check(reportHints("WITH q AS (SELECT 1 x FROM dual) SELECT x FROM q").Contains("CTE."));
+            check(reportHints("\n\n  WITH q AS (SELECT 1 x FROM dual) SELECT x FROM q").Contains("Строка 3, позиция 3  ·  CTE."));
             check(reportHints("SELECT 1 FROM dual UNION ALL SELECT 2 FROM dual").Contains("Ветви UNION ALL"));
             const string correlated="SELECT t.id FROM t t WHERE EXISTS (SELECT 1 FROM u u WHERE t.id=u.id)";
             check(reportHints(correlated).Contains("корреляция"));
+            check(reportHints("\r\n\r\n"+correlated.Replace("WHERE EXISTS","WHERE\r\n  EXISTS")).Contains("Строка 4, позиция 3  ·  Возможна корреляция"));
             check(!reportHints(correlated.Replace("u u","u t").Replace("=u.id","=t.id")).Contains("корреляция"));
             var state=new Results();
             check(state.Read(0)=="" && state.Read(1)=="" && state.Read(2)=="");
@@ -798,7 +802,7 @@ FROM v26_counts;";
 
         internal Workbench()
         {
-            Text="SQL Optimizer V31   |   Oracle 12c   |   Локальный анализ";
+            Text="SQL Optimizer V32   |   Oracle 12c   |   Локальный анализ";
             Font=new Font("Segoe UI",10f);
             AutoScaleMode=AutoScaleMode.Dpi;
             StartPosition=FormStartPosition.CenterScreen;
@@ -860,7 +864,7 @@ FROM v26_counts;";
             output.SelectedIndexChanged+=delegate { RefreshCopy(); };
             bar.Controls.Add(copy);
             bar.Controls.Add(Tool("Самопроверка",delegate {
-                Guard(delegate { MessageBox.Show(this, Review.Tests(), "Проверка V31"); });
+                Guard(delegate { MessageBox.Show(this, Review.Tests(), "Проверка V32"); });
             }));
             layout.Controls.Add(bar,0,3);
             layout.Controls.Add(output,0,4);

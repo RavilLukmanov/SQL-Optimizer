@@ -42,4 +42,4 @@ jobs:
           $test = $type.GetMethod('Tests', [Reflection.BindingFlags]'Static,NonPublic')
           $result = $test.Invoke($null, $null)
           Write-Host $result
-          if ($result -notmatch ': 96\.') { throw 'Expected 96 core checks' }
+          if ($result -notmatch ': 98\.') { throw 'Expected 98 core checks' }
