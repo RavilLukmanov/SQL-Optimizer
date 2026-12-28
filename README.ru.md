@@ -2,7 +2,7 @@
 
 Локальный инструмент диагностики Oracle SQL и сравнения планов DBMS_XPLAN. Английское описание: [README.md](README.md).
 
-## Windows — версия V30
+## Windows — версия V31
 
 - [Полный исходник C# в одном файле (Raw для копирования)](windows/Program.cs)
 - [Подробная инструкция сборки в Visual Studio 2022](windows/Build-Windows-RU.txt)

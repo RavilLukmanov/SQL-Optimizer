@@ -1,5 +1,6 @@
 """Generate text only. Narrow grammar, no arbitrary SQL interpolation."""
 import re
+import textwrap
 from datetime import date
 
 NAME = r'[A-Z][A-Z0-9_]{0,29}'
@@ -241,6 +242,12 @@ BEGIN
 """
 
 
+def wrap_sql(text):
+    """SQL*Plus-safe lines, preserving tokens of the validated ASCII grammar."""
+    return textwrap.fill(re.sub(r",\s*", ", ", text), width=900, break_long_words=False,
+                         break_on_hyphens=False, replace_whitespace=False)
+
+
 def script(before,after,confirmed=""):
     guard = ""
     if any(re.search(r"\bCOUNT\s*\(",q,re.I) for q in (before,after)):
@@ -286,7 +293,7 @@ SET TRANSACTION READ ONLY;
 BEGIN
 """
     for c,q,count,desc in [('ca',a,'x','l'),('cb',b,'y','r')]:
-        sql+=f"  DBMS_SQL.PARSE({c},q'[{q}]',DBMS_SQL.NATIVE);\n  DBMS_SQL.DESCRIBE_COLUMNS2({c},{count},{desc});\n  DBMS_SQL.CLOSE_CURSOR({c});\n"
+        sql+=f"  DBMS_SQL.PARSE({c},q'[{wrap_sql(q)}]',DBMS_SQL.NATIVE);\n  DBMS_SQL.DESCRIBE_COLUMNS2({c},{count},{desc});\n  DBMS_SQL.CLOSE_CURSOR({c});\n"
     sql+="""  IF x<>y THEN RAISE_APPLICATION_ERROR(-20001,'Column count'); END IF;
   FOR i IN 1..x LOOP
     IF l(i).col_type NOT IN (1,2,12) OR """
@@ -305,7 +312,7 @@ END;
     keys=', '.join(cols+(['sqlmvp_pos'] if limit else []))
     if limit and 'SQLMVP_POS' in cols:
         raise ValueError(DENY)
-    sql+=f"""WITH {pre_a}{pre_b}lhs AS ({grouped(bag_a)}), rhs AS ({grouped(bag_b)})
+    sql+=f"""WITH {wrap_sql(pre_a+pre_b+"lhs AS ("+grouped(bag_a)+"), rhs AS ("+grouped(bag_b)+")")}
 SELECT 'A-B' side_label, d.* FROM (SELECT * FROM lhs MINUS SELECT * FROM rhs) d
 UNION ALL
 SELECT 'B-A', d.* FROM (SELECT * FROM rhs MINUS SELECT * FROM lhs) d;
@@ -314,5 +321,5 @@ SELECT 'B-A', d.* FROM (SELECT * FROM rhs MINUS SELECT * FROM lhs) d;
         sql+=f"SELECT DATE '{d}'-1/86400 prev_second, DATE '{d}' boundary, DATE '{d}'+1/86400 next_second FROM dual;\n"
     sql+="SET TIMING ON\n"
     for label in 'ABABBAABBAABBAABBA':
-        sql+=f"PROMPT {label}\n{a if label=='A' else b};\n"
+        sql+=f"PROMPT {label}\n{wrap_sql(a if label=='A' else b)};\n"
     return sql+'SET TIMING OFF\nROLLBACK;\n'

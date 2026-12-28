@@ -1,9 +1,10 @@
-﻿// SQL Optimizer V30 | Windows Forms | .NET Framework 4.8 | C# 7.3
+﻿// SQL Optimizer V31 | Windows Forms | .NET Framework 4.8 | C# 7.3
 // Complete file. No database, network, file access or query execution.
 using System;
 using System.Collections.Generic;
 using System.Drawing;
 using System.Globalization;
+using System.Linq;
 using System.Text;
 using System.Text.RegularExpressions;
 using System.Windows.Forms;
@@ -93,7 +94,7 @@ namespace SqlOptimizerOffline
 
         private static void Hint(StringBuilder output, string sql, string rule, string info)
         {
-            int line = 1, cursor = 0, count = 0;
+            int line = 1, cursor = 0, count = 0, lineStart = 0;
             foreach (Match m in Pattern(rule).Matches(sql))
             {
                 if (++count > 60)
@@ -102,8 +103,9 @@ namespace SqlOptimizerOffline
                     break;
                 }
                 for (; cursor < m.Index; cursor++) if (sql[cursor] == '\n' ||
-                    (sql[cursor] == '\r' && (cursor+1 == sql.Length || sql[cursor+1] != '\n'))) line++;
-                output.AppendLine("Строка " + line + "  ·  " + info).AppendLine();
+                    (sql[cursor] == '\r' && (cursor+1 == sql.Length || sql[cursor+1] != '\n')))
+                    { line++; lineStart = cursor+1; }
+                output.AppendLine("Строка " + line + ", позиция " + (m.Index-lineStart+1) + "  ·  " + info).AppendLine();
             }
         }
 
@@ -249,7 +251,10 @@ FROM v26_counts;";
             string type=Columns(csv)[head.Groups["tab"].Value+"."+col][3];
             if (type!="NUMBER" && type!="DATE" && type!="VARCHAR2")
                 return "Тип проекции вне NUMBER, DATE, VARCHAR2.\r\n"+Manual;
-            string sql=String.Format(Inv,BagSql,col,original,revised);
+            // Both strings come from the narrow validated grammar. The only
+            // literal is a date, so these keyword boundaries cannot split it.
+            var clauses=new Regex(@"\s+(?=(?:FROM|WHERE|AND)\s)",RegexOptions.IgnoreCase|RegexOptions.CultureInvariant,TimeSpan.FromMilliseconds(150));
+            string sql=String.Format(Inv,BagSql,col,clauses.Replace(original,"\r\n    "),clauses.Replace(revised,"\r\n    "));
             return "-- Только разрешённый тестовый стенд. Сверьте физические колонки и встроенный TRUNC.\r\n"+
                 "-- Без VPD и виртуальных колонок. Для VARCHAR2 обязательна бинарная сортировка и сверка.\r\n"+
                 "-- DIFFERENT_GROUPS = 0 означает совпадение только на этом снимке.\r\n"+
@@ -656,9 +661,13 @@ FROM v26_counts;";
                 return info;
             };
             string repeats=reportHints("SELECT TRUNC(a.d) FROM a\nWHERE TRUNC(a.e) = DATE '2024-01-01'");
-            check(repeats.Contains("Строка 1  ·  TRUNC.") && repeats.Contains("Строка 2  ·  TRUNC."));
+            check(repeats.Contains("Строка 1, позиция 8  ·  TRUNC.") && repeats.Contains("Строка 2, позиция 7  ·  TRUNC."));
             string nulls=reportHints("SELECT x FROM t WHERE x=NULL\nAND y=NULL");
-            check(nulls.Contains("Строка 1  ·  Сравнение с NULL") && nulls.Contains("Строка 2  ·  Сравнение с NULL"));
+            check(nulls.Contains("Строка 1, позиция ") && nulls.Contains("Строка 2, позиция "));
+            string sameLine=reportHints("SELECT x FROM t WHERE x=NULL AND y=NULL");
+            check(Regex.Matches(sameLine,@"Строка 1, позиция [0-9]+  ·  Сравнение с NULL").Count==2 &&
+                Regex.Matches(sameLine,@"Строка 1, позиция [0-9]+  ·  Сравнение с NULL").Cast<Match>().Select(m=>m.Value).Distinct().Count()==2);
+            check(script.Split('\n').All(l=>l.Length<1000) && script.Contains("\r\n    FROM") && script.Contains("\r\n    WHERE"));
             check(reportHints("SELECT flag$update, flag#delete FROM t").Contains("Известных признаков не найдено"));
             check(reportHints("SELECT TRUNC(a.d) FROM a").Contains("функциональный индекс"));
             string parameters=reportHints("SELECT &p7, &p8, :bind FROM dual");
@@ -789,7 +798,7 @@ FROM v26_counts;";
 
         internal Workbench()
         {
-            Text="SQL Optimizer V30   |   Oracle 12c   |   Локальный анализ";
+            Text="SQL Optimizer V31   |   Oracle 12c   |   Локальный анализ";
             Font=new Font("Segoe UI",10f);
             AutoScaleMode=AutoScaleMode.Dpi;
             StartPosition=FormStartPosition.CenterScreen;
@@ -851,7 +860,7 @@ FROM v26_counts;";
             output.SelectedIndexChanged+=delegate { RefreshCopy(); };
             bar.Controls.Add(copy);
             bar.Controls.Add(Tool("Самопроверка",delegate {
-                Guard(delegate { MessageBox.Show(this, Review.Tests(), "Проверка V30"); });
+                Guard(delegate { MessageBox.Show(this, Review.Tests(), "Проверка V31"); });
             }));
             layout.Controls.Add(bar,0,3);
             layout.Controls.Add(output,0,4);

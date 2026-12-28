@@ -140,7 +140,7 @@ def parse_plan(source, schema=None):
             if "TABLE ACCESS FULL" in node["operation"]:
                 notes.append("Полный просмотр может быть выгоден. Сверьте долю выборки и Buffers.")
             name = node["name"] or ""
-            matched_name, entry = schema_object(data, name) if node["operation"].startswith("TABLE ACCESS") else (None,{})
+            matched_name, entry = schema_object(data, name) if node["operation"].startswith(("TABLE ACCESS", "MAT_VIEW ")) else (None,{})
             # Only the schema description is shared. Measurements and
             # predicates belong to each operation, including repeated scans.
             if entry and matched_name in schema_nodes:

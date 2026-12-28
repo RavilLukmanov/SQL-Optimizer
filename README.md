@@ -2,11 +2,11 @@
 
 **Offline Oracle SQL review and execution-plan workbench.** It helps investigate a query before changing it, using text, schema metadata and pasted DBMS_XPLAN output. No cloud AI, database login, telemetry or arbitrary query execution.
 
-[Русский README](README.ru.md) · [Windows source (V30)](windows/Program.cs) · [Windows build guide (Russian)](windows/Build-Windows-RU.txt)
+[Русский README](README.ru.md) · [Windows source (V31)](windows/Program.cs) · [Windows build guide (Russian)](windows/Build-Windows-RU.txt)
 
 ## Choose an edition
 
-| Python/browser workbench | Windows C# (V30) |
+| Python/browser workbench | Windows C# (V31) |
 | --- | --- |
 | SQLGlot-based static review, schema import, guarded alternatives, plan comparison, generated verification text, fixed synthetic DuckDB demonstrations | Single-file WinForms application; static Oracle SQL hints, pasted CSV metadata, guarded TRUNC date-range candidate, plan comparison, generated verification text and a complete synthetic tutorial |
 | Python 3.12; SQLGlot and DuckDB; local browser | Visual Studio 2022, C# 7.3, .NET Framework 4.8; no NuGet or Python required |

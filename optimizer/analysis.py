@@ -58,8 +58,10 @@ def schema_object(data, name):
     if not name or not name.isascii():
         return None, {}
     name = name.upper()
+    if name in data:
+        return name, data[name]
     if "." in name:
-        return (name, data[name]) if name in data else (None, {})
+        return None, {}
     matches = [k for k in data if k.rsplit(".", 1)[-1] == name]
     if len(matches) == 1:
         return matches[0], data[matches[0]]
@@ -268,7 +270,7 @@ def analyze(sql, dialect="oracle", schema=None):
             return False
         if not tables[0].db:
             key, _ = schema_object(data, tables[0].name)
-            if key and "." in key:
+            if key:
                 reason += f" Имя без OWNER сопоставлено с {key} только по загруженной схеме; подтвердите CURRENT_SCHEMA, синонимы и физический источник."
         if "TRUNC" in pattern.upper():
             reason += " Проверьте функциональный индекс по TRUNC: диапазон может лишить доступа по этому индексу."
@@ -311,6 +313,68 @@ def analyze(sql, dialect="oracle", schema=None):
             for f in (n.this,n.expression):
                 if isinstance(f,E.Func) and not (dialect=="oracle" and isinstance(f,E.DateTrunc)) and f.find(E.Column) and not (isinstance(n,E.EQ) and f.name.upper()=="TRUNC" and (f is n.this or isinstance(n.this,(E.DateStrToDate,E.Literal)))):
                     note(f,"Функция на колонке","Сверьте access/filter и Buffers. До переноса функции проверьте NULL, формат, NLS и типы.")
+    def is_comma(join):
+        return not any(join.args.get(k) for k in ("on","using","side","kind","method"))
+
+    # Connected components of direct sources in each query block. Conditions
+    # inside nested queries or OR, unknown qualifiers and ambiguous USING
+    # are not evidence of disconnection. Never infer across scopes.
+    if not quoted:
+        for q in tree.find_all(E.Select):
+            joins = q.args.get("joins") or []
+            cross = [j for j in joins if is_comma(j) or j.kind=="CROSS"]
+            fr = q.args.get("from_")
+            if not cross or not fr:
+                continue
+            sources = [fr.this] + [j.this for j in joins]
+            if not all(isinstance(t,E.Table) for t in sources):
+                continue
+            names = [t.alias_or_name.upper() for t in sources]
+            if len(set(names)) != len(names):
+                continue
+            edges = {name:set() for name in names}
+            def connect(group):
+                for name in group:
+                    edges[name].update(group-{name})
+            where = q.args.get("where")
+            predicates = conjuncts(where.this if where else None)
+            uncertain = False
+            for i,j in enumerate(joins,1):
+                if j.args.get("using") or j.method=="NATURAL":
+                    # Exact left source can be ambiguous: overconnect, not
+                    # underconnect, to avoid a false disconnection warning.
+                    connect(set(names[:i+1]))
+                predicates += conjuncts(j.args.get("on"))
+            for term in predicates:
+                if isinstance(term,E.Or) or term.find(E.Select,E.Or):
+                    uncertain = True
+                    break
+                cols = list(term.find_all(E.Column))
+                group = {c.table.upper() for c in cols}
+                if any(c.db or c.catalog for c in cols) or not group <= set(names):
+                    uncertain = True
+                    break
+                connect(group)
+            if uncertain:
+                continue
+            unseen = set(names)
+            components = []
+            while unseen:
+                stack = [min(unseen)]
+                group = set()
+                while stack:
+                    name = stack.pop()
+                    if name in group:
+                        continue
+                    group.add(name)
+                    stack.extend(edges[name]-group)
+                unseen -= group
+                components.append(", ".join(n for n in names if n in group))
+            if len(components)>1:
+                note(cross[0],"Возможное декартово произведение",
+                     "Нет видимой связи между группами источников: " + " / ".join(components) +
+                     ". Проверьте, намеренно ли перемножаются строки.")
+
     for join in tree.find_all(E.Join):
         right = join.this
         if not isinstance(right, E.Table):
@@ -321,65 +385,95 @@ def analyze(sql, dialect="oracle", schema=None):
         alias = right.alias_or_name.upper()
 
         def right_col(col):
-            return isinstance(col,E.Column) and col.table and col.table.upper()==alias and not col.db and not col.args.get("join_mark")
+            return isinstance(col,E.Column) and col.table and col.table.upper()==alias and not col.db and not col.catalog and not col.args.get("join_mark")
+
+        def strict_right(value):
+            if value is None:
+                return False
+            value = value.unnest()
+            if right_col(value):
+                return True
+            # Only known NULL-propagating built-in TRUNC, not arbitrary
+            # functions (NVL, COALESCE, user-defined routines).
+            if dialect=="oracle" and not isinstance(value.parent,E.Dot):
+                if isinstance(value,E.DateTrunc):
+                    return right_col(value.this)
+                if isinstance(value,E.Anonymous) and value.name.upper()=="TRUNC" and len(value.expressions) in (1,2):
+                    return right_col(value.expressions[0])
+            return False
+
+        def rejects_null(term):
+            term = term.unnest()
+            negated = isinstance(term,E.Not)
+            if negated:
+                term = term.this.unnest()
+            if isinstance(term,(E.EQ,E.NEQ,E.GT,E.GTE,E.LT,E.LTE)):
+                # Quantified ALL (including empty subqueries) can be TRUE
+                # even for NULL. Do not equate it with scalar comparison.
+                if term.find(E.All,E.Any):
+                    return False
+                return strict_right(term.left) or strict_right(term.right)
+            if isinstance(term,E.Like):
+                return strict_right(term.this) or strict_right(term.expression)
+            if isinstance(term,E.In):
+                return strict_right(term.this) and bool(term.expressions or (not negated and term.args.get("query")))
+            if isinstance(term,E.Between):
+                return strict_right(term.this) and all(term.args.get(k) is not None for k in ("low","high"))
+            if negated and isinstance(term,E.Is):
+                return strict_right(term.this) and isinstance(term.expression,E.Null)
+            return False
 
         if join.side == "LEFT" and not quoted:
             for term in terms:
-                reject_null = False
-                if isinstance(term,(E.EQ,E.NEQ,E.GT,E.GTE,E.LT,E.LTE)):
-                    col, value = term.left, term.right
-                    if isinstance(col,E.Literal):
-                        col, value = value, col
-                    reject_null = right_col(col) and isinstance(value,E.Literal)
-                elif isinstance(term,E.In):
-                    reject_null = right_col(term.this) and bool(term.expressions or term.args.get("query"))
-                elif isinstance(term,E.Between):
-                    reject_null = right_col(term.this) and all(term.args.get(k) is not None for k in ("low","high"))
-                elif isinstance(term,E.Not) and isinstance(term.this,E.Is):
-                    reject_null = right_col(term.this.this) and isinstance(term.this.expression,E.Null)
-                if reject_null:
-                    note(term,"Фильтр после LEFT JOIN","Строка без совпадения получает NULL справа и не проходит WHERE. Перенос в ON сохранит её и изменит результат.")
+                if rejects_null(term):
+                    note(term,"Фильтр после LEFT JOIN","При NULL справа это условие не пропускает строку без совпадения (для TRUNC предполагается встроенная функция). Перенос в ON может сохранить такие строки и изменить результат.")
         cond = join.args.get("on")
         scope = scopes.get(id(q))
         aliases = {k.upper() for k,_ in scope.references} if scope else set()
-        keys, comparable = set(), set()
-        unique = []
-        # A comma join may have its conditions in WHERE, including Oracle (+).
-        # Only direct equality conjuncts count; never infer through OR or subqueries.
-        comma = not any(join.args.get(k) for k in ("on","using","side","kind","method"))
-        join_terms = conjuncts(cond)
-        if comma and not quoted:
-            join_terms = terms
-        if not cond and not join.args.get("using") and (comma or join.kind=="CROSS") and not quoted:
-            # Warn only when absence of a linking predicate is evident.
-            # Unqualified columns, nested queries, and complex OR are uncertain.
-            all_cols = list(where.find_all(E.Column)) if where else []
-            linked = any(
-                alias in names and bool(names & (aliases-{alias}))
-                for term in terms
-                for names in [{c.table.upper() for c in term.find_all(E.Column)}])
-            uncertain = any(not c.table or c.db or c.catalog for c in all_cols) or bool(where and where.find(E.Select,E.Or))
-            if not uncertain and not linked:
-                note(join,"Возможное декартово произведение","Нет видимого условия связи этой таблицы с другими. Проверьте, намеренно ли перемножаются строки.")
-        for term in join_terms:
-            if isinstance(term,E.EQ) and all(isinstance(c,E.Column) for c in (term.left,term.right)):
-                for col,other in [(term.left,term.right),(term.right,term.left)]:
-                    if (col.table.upper()==alias and other.table.upper() in aliases-{alias}
-                            and not other.args.get("join_mark") and not col.db and not other.db):
-                        keys.add(col.name.upper())
-                        entry, typ = resolve(col)
-                        unique = entry.get("unique",[])
-                        if comparable_keys(typ, resolve(other)[1]):
-                            comparable.add(col.name.upper())
-        if (any(set(key)<=keys for key in unique) and
-                not any(set(key)<=comparable for key in unique)):
+        # A comma join may have conditions in WHERE, including Oracle (+).
+        # Only direct equality conjuncts count; never infer through OR.
+        join_terms = terms if is_comma(join) and not quoted else conjuncts(cond)
+
+        def key_proof(target, other_aliases):
+            keys, comparable = set(), set()
+            unique = []
+            for term in join_terms:
+                if isinstance(term,E.EQ) and all(isinstance(c,E.Column) for c in (term.left,term.right)):
+                    for col,other in [(term.left,term.right),(term.right,term.left)]:
+                        if (col.table.upper()==target and other.table.upper() in other_aliases
+                                and not other.args.get("join_mark") and not col.db and not other.db):
+                            keys.add(col.name.upper())
+                            entry, typ = resolve(col)
+                            unique = entry.get("unique",[])
+                            if comparable_keys(typ, resolve(other)[1]):
+                                comparable.add(col.name.upper())
+            return any(set(key)<=keys for key in unique), any(set(key)<=comparable for key in unique)
+
+        right_key,right_safe = key_proof(alias,aliases-{alias})
+        if join.side in ("RIGHT","FULL"):
+            # Preserved right rows may match multiple left rows. A unique
+            # base-table key cannot prove uniqueness of a preceding join.
+            qjoins = q.args.get("joins") or []
+            fr = q.args.get("from_")
+            left = fr.this if fr else None
+            left_key = left_safe = False
+            if (not quoted and qjoins and qjoins[0] is join and isinstance(left,E.Table)):
+                left_key,left_safe = key_proof(left.alias_or_name.upper(),{alias})
+            if not left_safe:
+                detail = ("Уникальность ключа слева не подтверждена для всего левого источника. "
+                          "RIGHT/FULL JOIN может размножать строки правой стороны.")
+                if left_key:
+                    detail += " Проверьте преобразования типов и NLS."
+                note(join,"Проверьте кратность JOIN",detail)
+            if join.side=="RIGHT":
+                continue
+        if right_key and not right_safe:
             note(join, "Проверьте кратность JOIN",
                  "Уникальность в таблице не гарантирует одно совпадение после преобразования типов. "
                  "Например, '1' и '01' могут совпасть с числом 1. Проверьте типы, NLS и правила сравнения текста. "
                  "Не удаляйте JOIN по этому признаку.")
             continue
-        if any(set(key)<=comparable for key in unique):
-            q = join.find_ancestor(E.Select)
+        if right_safe:
             if (join.side=="LEFT" and not unstable and not row_limit and not q.find(E.Star)
                     and all(c.table and c.table.upper()!=alias for c in q.find_all(E.Column)
                             if c.find_ancestor(E.Join) is not join)):
