@@ -1,6 +1,6 @@
 """Import one English DBMS_XPLAN text table without guessing missing statistics."""
 import re
-from .analysis import metadata
+from .analysis import metadata, schema_object
 
 EXAMPLE = """SQL_ID  synthetic, child number 0
 Plan hash value: 123456
@@ -140,14 +140,16 @@ def parse_plan(source, schema=None):
             if "TABLE ACCESS FULL" in node["operation"]:
                 notes.append("Полный просмотр может быть выгоден. Сверьте долю выборки и Buffers.")
             name = node["name"] or ""
-            entry = data.get(name.upper()) if name.isascii() else None
+            matched_name, entry = schema_object(data, name) if node["operation"].startswith("TABLE ACCESS") else (None,{})
             # Only the schema description is shared. Measurements and
             # predicates belong to each operation, including repeated scans.
-            if entry and name.upper() in schema_nodes:
-                node["schema_ref"] = schema_nodes[name.upper()]
+            if entry and matched_name in schema_nodes:
+                node["schema_ref"] = schema_nodes[matched_name]
             elif entry:
-                schema_nodes[name.upper()] = key
+                schema_nodes[matched_name] = key
                 notes.append("Колонки по имени объекта: " + ", ".join(f"{c} {t}" for c, t in entry["columns"].items()))
+                if matched_name != name.upper():
+                    notes.append("Выгрузка: " + matched_name + ". OWNER в плане не указан; подтвердите физический объект.")
                 if entry["indexes"]:
                     notes.append("Ключи имеющихся индексов: " + " · ".join(", ".join(k) for k in entry["indexes"]))
         elif predicate:

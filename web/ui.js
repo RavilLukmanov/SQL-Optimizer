@@ -380,7 +380,11 @@ $('file').onchange=async e=>{
     if(id===revision){
       $('schema').value=JSON.stringify(data.schema);
       $('schema').oninput();
-      $('loaded').textContent='Таблиц загружено · '+Object.keys(data.schema).length;
+      const tables=Object.values(data.schema);
+      const unverified=tables.some(t=>(t.keys||[]).some(k=>['P','U'].includes(k.kind) &&
+        !(t.unique||[]).some(u=>u.length===k.parts?.length && u.every((c,i)=>c===k.parts[i].column))));
+      $('loaded').textContent='Таблиц загружено · '+tables.length+
+        (unverified?' · Неполные PK/UK без KEY_SIZE не подтверждают уникальность.':'');
     }
   }catch(err){finishImport(id,err.message);}
 };

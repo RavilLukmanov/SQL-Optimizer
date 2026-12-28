@@ -5,7 +5,7 @@ import unittest
 from pathlib import Path
 from optimizer.xplan import parse_plan, compare
 
-ROOT = Path(__file__).resolve().parents[1]/'windows-v24'
+ROOT = Path(__file__).resolve().parents[1]/'windows'
 CS = (ROOT/'Program.cs').read_text(encoding='utf-8-sig')
 
 def fixture(name):
@@ -16,9 +16,7 @@ BEFORE, AFTER = map(fixture,['SamplePlan','AfterPlan'])
 
 class Windows24(unittest.TestCase):
     def test_delivery(self):
-        self.assertEqual((ROOT/'Program.cs').read_bytes(),(ROOT/'Program-V24.cs.txt').read_bytes())
-        self.assertEqual(CS.count('            check('),36)
-        self.assertIn('Review.Compare(plan.Text,after.Text)',CS)
+        self.assertIn('Review.Compare(before,after)',CS)
         for field in ['plan','after']:
             self.assertIn(field+'.TextChanged+=delegate { ResetResult(); };',CS)
         for token in ('System.Net','System.IO','System.Data','Process.Start','DllImport'):

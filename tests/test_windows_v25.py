@@ -4,7 +4,7 @@ import unittest
 from pathlib import Path
 from tests.test_windows_source import compatible
 
-ROOT=Path(__file__).resolve().parents[1]/'windows-v25'
+ROOT=Path(__file__).resolve().parents[1]/'windows'
 CS=(ROOT/'Program.cs').read_text(encoding='utf-8-sig')
 def expr(start,stop,**names):
     code=CS.split(start,1)[1].split(stop,1)[0]
@@ -45,9 +45,7 @@ class Windows25(unittest.TestCase):
             self.assertIsNone(CSV.fullmatch(row))
 
     def test_delivery(self):
-        self.assertEqual((ROOT/'Program.cs').read_bytes(),(ROOT/'Program-V25.cs.txt').read_bytes())
-        self.assertEqual(CS.count('            check('),52)
         for name in ('metadata','sql'):
             self.assertIn(name+'.TextChanged+=delegate { confirmed.Checked=false; ResetResult(); };',CS)
-        for fragment in ['map.ContainsKey(key)','!map.TryGetValue(key,out c)','if (c[3]!="DATE")','if (!confirmed)','out candidate,metadata.Text']:
+        for fragment in ['map.ContainsKey(key)','!map.TryGetValue(key,out c)','if (c[3]!="DATE")','if (!confirmed)','out alternative,csv']:
             self.assertIn(fragment,CS)

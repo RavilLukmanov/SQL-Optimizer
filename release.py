@@ -3,7 +3,7 @@ import subprocess
 from pathlib import Path
 from zipfile import ZipFile, ZipInfo
 
-FILES = ['preflight.py','SQL Optimizer.command','Prepare Offline.command','requirements.txt','START.md',
+FILES = ['LICENSE','wheel_pins.py','preflight.py','SQL Optimizer.command','Prepare Offline.command','requirements.txt','START.md',
          'start.sh','stop.sh','docs/dictionary.sql','web/index.html','web/ui.js','web/style.css','web/evidence.js']
 FILES += ['optimizer/'+m+'.py' for m in
           '__init__ advice analysis bench cases catalog compare importer server static_worker validation verify xplan'.split()]

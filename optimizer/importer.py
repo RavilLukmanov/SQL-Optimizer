@@ -98,14 +98,20 @@ def load(fmt, raw):
         t['details'][col] = {k:r[k] for k in ('nullable','num_distinct','num_nulls','num_rows','last_analyzed','data_length','data_precision','data_scale') if r.get(k)}
         if r.get('kind'):
             groups.setdefault((name,r['kind'],r['key_name']),[]).append(
-                dict(column=col,position=int(r['pos']),target=r.get('ref_table'),field=r.get('ref_column'),direction=r.get('direction')))
+                dict(column=col,position=int(r['pos']),target=r.get('ref_table'),field=r.get('ref_column'),direction=r.get('direction'),key_size=r.get('key_size','')))
     for (name,kind,key), parts in groups.items():
         parts.sort(key=lambda x:x['position'])
         t = tables[name]
         t['keys'].append(dict(kind=kind,name=key,parts=parts))
         if [p['position'] for p in parts]==list(range(1,len(parts)+1)) and kind=='I':
             t['indexes'].append([p['column'] for p in parts])
-        # A truncated export could be missing the last member of a unique key.
+        # Only a complete, explicitly sized constraint from the dictionary
+        # can become unique; legacy exports remain descriptive, not proof.
+        if (kind in ('P','U') and key and parts and
+                all(p['key_size']==str(len(parts)) for p in parts) and
+                [p['position'] for p in parts]==list(range(1,len(parts)+1)) and
+                len({p['column'] for p in parts})==len(parts)):
+            t['unique'].append([p['column'] for p in parts])
     if not tables:
         raise InputError("Нет строк с колонками. Добавьте данные после заголовков.")
     metadata(tables)

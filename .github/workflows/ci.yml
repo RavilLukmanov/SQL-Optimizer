@@ -1,0 +1,45 @@
+name: SQL Optimizer CI
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  python:
+    strategy:
+      matrix:
+        os: [ubuntu-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: python -m pip install --only-binary=:all: --require-hashes -r requirements.txt
+      - run: python -B -m unittest discover -s tests -q
+      - run: node tests/ui.cjs
+      - run: node tests/report.cjs
+      - run: node tests/pilot.cjs
+      - run: node tests/races.cjs
+      - run: node tests/layout.cjs
+      - run: python release.py
+  csharp:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: microsoft/setup-msbuild@v2
+      - run: msbuild windows/SqlOptimizerOffline.csproj /p:Configuration=Release /p:Platform=AnyCPU /warnaserror
+      - name: Run compiled built-in core tests (no GUI or database)
+        shell: powershell
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $assembly = [Reflection.Assembly]::LoadFrom((Resolve-Path 'windows/bin/Release/SqlOptimizerOffline.exe'))
+          $type = $assembly.GetType('SqlOptimizerOffline.Review', $true)
+          $test = $type.GetMethod('Tests', [Reflection.BindingFlags]'Static,NonPublic')
+          $result = $test.Invoke($null, $null)
+          Write-Host $result
+          if ($result -notmatch '94') { throw 'Expected 94 core checks' }

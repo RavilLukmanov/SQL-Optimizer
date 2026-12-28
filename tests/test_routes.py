@@ -55,6 +55,15 @@ class Routes(unittest.TestCase):
         self.assertEqual(self.call("/../AGENTS.md")[0],404)
         self.assertEqual(self.call("/run")[0],404)
 
+    def test_localhost_same_origin(self):
+        host = 'localhost:' + str(self.http.server_port)
+        self.assertEqual(self.call('/', Host=host)[0],200)
+        self.assertEqual(self.call('/sql',dict(sql='select 1 from dual',schema='',dialect='oracle'),
+                                   Host=host,Origin='http://'+host)[0],200)
+        self.assertEqual(self.call('/sql',dict(sql='select 1 from dual',schema='',dialect='oracle'),
+                                   Host=host,Origin='http://127.0.0.1:'+str(self.http.server_port))[0],403)
+        self.assertEqual(self.call('/',Host=host+'.example')[0],403)
+
     def test_timeout(self):
         import subprocess
         with patch("subprocess.run",side_effect=subprocess.TimeoutExpired("worker",15)):

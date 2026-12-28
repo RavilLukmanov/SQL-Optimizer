@@ -2,25 +2,25 @@
 
 **Offline Oracle SQL review and execution-plan workbench.** It helps investigate a query before changing it, using text, schema metadata and pasted DBMS_XPLAN output. No cloud AI, database login, telemetry or arbitrary query execution.
 
-[Русский README](README.ru.md) · [Windows source (V29)](windows-v29/Program-V29.cs.txt) · [Windows build guide (Russian)](windows-v29/Build-Windows-V29-RU.txt)
+[Русский README](README.ru.md) · [Windows source (V30)](windows/Program.cs) · [Windows build guide (Russian)](windows/Build-Windows-RU.txt)
 
 ## Choose an edition
 
-| Python/browser workbench | Windows C# (V29) |
+| Python/browser workbench | Windows C# (V30) |
 | --- | --- |
 | SQLGlot-based static review, schema import, guarded alternatives, plan comparison, generated verification text, fixed synthetic DuckDB demonstrations | Single-file WinForms application; static Oracle SQL hints, pasted CSV metadata, guarded TRUNC date-range candidate, plan comparison, generated verification text and a complete synthetic tutorial |
 | Python 3.12; SQLGlot and DuckDB; local browser | Visual Studio 2022, C# 7.3, .NET Framework 4.8; no NuGet or Python required |
 
-The C# edition is a compact independent implementation, not full parity with the Python workbench. The interface and detailed explanations are currently in Russian. Earlier C# snapshots are included for reproducible regression tests; use V29 for a new build.
+The C# edition is a compact independent implementation, not full parity with the Python workbench. The interface and detailed explanations are currently in Russian. The canonical C# source is windows/Program.cs; earlier snapshots are preserved in Git history.
 
 ## Windows (C#)
 
 1. In Visual Studio 2022, create **Windows Forms App (.NET Framework)** (C#), target **.NET Framework 4.8**, name it `SqlOptimizerOffline`. The .NET desktop development workload and the 4.8 targeting pack must already be installed or installed through an approved channel.
-2. Replace the entire `Program.cs` with [the supplied complete text](windows-v29/Program-V29.cs.txt).
+2. Replace the entire `Program.cs` with [the supplied complete text](windows/Program.cs).
 3. Choose Release / Any CPU and build with Ctrl+Shift+B. The project creates `bin/Release/SqlOptimizerOffline.exe`.
-4. Open the synthetic tutorial and run the built-in checks. See [the full guide](windows-v29/Build-Windows-V29-RU.txt).
+4. Open the synthetic tutorial and run the built-in checks. See [the full guide](windows/Build-Windows-RU.txt).
 
-The source was compiled with Microsoft Roslyn, C# 7.3 and Framework 4.8 reference assemblies. 90 built-in checks passed when the compiled core was invoked on macOS with .NET 10. **Windows GUI execution and Oracle 12c execution have not yet been verified.** No prebuilt EXE is shipped here. Obtain approval before using this tool in a managed work environment.
+The Windows CI job builds the canonical source targeting C# 7.3 and Framework 4.8 and runs the built-in core tests. **Windows GUI execution and Oracle 12c execution have not yet been verified.** No prebuilt EXE is shipped here. Obtain approval before using this tool in a managed work environment.
 
 ## macOS / Python
 
@@ -28,7 +28,7 @@ From the cloned source directory, with approved access to the pinned dependencie
 
 ```sh
 python3.12 -m venv .venv
-.venv/bin/python -m pip install -r requirements.txt
+.venv/bin/python -m pip install --only-binary=:all: --require-hashes -r requirements.txt
 .venv/bin/python -B -m optimizer.server
 ```
 
@@ -43,7 +43,7 @@ node tests/races.cjs
 node tests/layout.cjs
 ```
 
-At this snapshot, 230 Python tests and five JavaScript suites passed on macOS. Tests and synthetic data are included. The fixed DuckDB examples illustrate why apparently faster SQL can change results; these are **not Oracle performance measurements**. Review [Oracle caveats](docs/oracle.md) and [the synthetic Oracle lab](docs/oracle-lab/README.md).
+See the CI workflow for current Python, JavaScript and Windows core checks. Tests and synthetic data are included. The fixed DuckDB examples illustrate why apparently faster SQL can change results; these are **not Oracle performance measurements**. Review [Oracle caveats](docs/oracle.md) and [the synthetic Oracle lab](docs/oracle-lab/README.md).
 
 ## What the tool does not promise
 
@@ -57,3 +57,6 @@ At this snapshot, 230 Python tests and five JavaScript suites passed on macOS. T
 Report a reproducible issue with a small synthetic SQL / plan example, expected result and observed result. Improvements to accuracy, usability and independently reproducible Oracle 12c cases are welcome. A failing example is valuable even without a patch.
 
 Source code is MIT-licensed. SQLGlot and DuckDB are separate dependencies with their own licenses; no third-party binaries are bundled.
+
+
+Schema review: OWNER-qualified names match exactly; an unqualified name is matched only when its supplied basename is unique. Confirm CURRENT_SCHEMA and synonyms yourself. The dictionary export includes KEY_SIZE; only complete, enabled, validated, non-deferrable PK/UK constraints count as unique. Older incomplete exports do not certify uniqueness. TRUNC alternatives warn about functional indexes. See [historical synthetic measurements](docs/measurements.md).

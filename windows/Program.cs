@@ -1,4 +1,4 @@
-﻿// SQL Optimizer V29 | Windows Forms | .NET Framework 4.8 | C# 7.3
+﻿// SQL Optimizer V30 | Windows Forms | .NET Framework 4.8 | C# 7.3
 // Complete file. No database, network, file access or query execution.
 using System;
 using System.Collections.Generic;
@@ -93,11 +93,18 @@ namespace SqlOptimizerOffline
 
         private static void Hint(StringBuilder output, string sql, string rule, string info)
         {
-            Match m = Pattern(rule).Match(sql);
-            if (!m.Success) return;
-            int line = 1;
-            for (int i = 0; i < m.Index; i++) if (sql[i] == '\n') line++;
-            output.AppendLine("Строка " + line + "  ·  " + info).AppendLine();
+            int line = 1, cursor = 0, count = 0;
+            foreach (Match m in Pattern(rule).Matches(sql))
+            {
+                if (++count > 60)
+                {
+                    output.AppendLine("Показано только 60 срабатываний этого правила.").AppendLine();
+                    break;
+                }
+                for (; cursor < m.Index; cursor++) if (sql[cursor] == '\n' ||
+                    (sql[cursor] == '\r' && (cursor+1 == sql.Length || sql[cursor+1] != '\n'))) line++;
+                output.AppendLine("Строка " + line + "  ·  " + info).AppendLine();
+            }
         }
 
         internal const string CsvHeader="OWNER,TABLE_NAME,COLUMN_NAME,DATA_TYPE,NULLABLE";
@@ -260,7 +267,7 @@ FROM v26_counts;";
             const string arg=@"\s*\(\s*(?!(?:NULL|SYSDATE|CURRENT_DATE|SYSTIMESTAMP|USER|LEVEL|ROWNUM)\b)(?:"+IdText+@"\s*\.\s*)?"+IdText+@"\s*(?=[,)])";
             const string start=@"(?<![\w$#])(?<!\.\s*)";
             Hint(b,s,start+"TRUNC"+arg,
-                "TRUNC. Сначала отличите число от даты. Для DATE в фильтре проверьте полуночи, NULL, access и filter. Для TIMESTAMP нужны отдельные границы.");
+                "TRUNC. Сначала отличите число от даты. Для DATE в фильтре проверьте полуночи, NULL, access/filter и функциональный индекс по TRUNC. Для TIMESTAMP нужны отдельные границы.");
             Hint(b,s,start+"TO_DATE"+arg,
                 "TO_DATE. Для DATE возможна промежуточная строка с зависимостью от NLS. Для текста проверьте формат и ошибки. Сверьте filter.");
             Hint(b,s,start+"TO_CHAR"+arg,
@@ -293,7 +300,7 @@ FROM v26_counts;";
             if (statement.EndsWith(";",StringComparison.Ordinal))
                 statement = statement.Substring(0,statement.Length-1).TrimEnd();
             if (!Pattern(@"\A(?:SELECT|WITH)\s+\S").IsMatch(statement) || statement.Contains(";") ||
-                Pattern(@"\b(?:DELETE|UPDATE|INSERT|MERGE|DROP|EXECUTE|ALTER|CREATE|BEGIN|INTO|COMMIT)\b").IsMatch(s))
+                Pattern(@"(?<![\w$#])(?:DELETE|UPDATE|INSERT|MERGE|DROP|EXECUTE|ALTER|CREATE|BEGIN|INTO|COMMIT)(?![\w$#])").IsMatch(s))
                 throw new FormatException("Нужен один SELECT или WITH без изменения данных. Исполнение отключено.");
 
             StringBuilder b = new StringBuilder();
@@ -312,7 +319,7 @@ FROM v26_counts;";
             candidate = Candidate(input,confirmed,csv,b);
             b.AppendLine(candidate.Length == 0
                 ? "Варианта нет. Для диапазона нужны CSV, подтверждение и календарная граница из примера."
-                : "Гипотеза на вкладке «Вариант». Начало включено, следующее начало исключено. Сверьте физический источник и встроенный TRUNC.");
+                : "Гипотеза на вкладке «Вариант». Начало включено, следующее начало исключено. Сверьте физический источник и встроенный TRUNC. Проверьте функциональный индекс по TRUNC: диапазон может лишить доступа по этому индексу.");
             return b.ToString();
         }
 
@@ -648,6 +655,12 @@ FROM v26_counts;";
                 if (replacement!="") throw new FormatException("Лишняя замена в проверке отчётов.");
                 return info;
             };
+            string repeats=reportHints("SELECT TRUNC(a.d) FROM a\nWHERE TRUNC(a.e) = DATE '2024-01-01'");
+            check(repeats.Contains("Строка 1  ·  TRUNC.") && repeats.Contains("Строка 2  ·  TRUNC."));
+            string nulls=reportHints("SELECT x FROM t WHERE x=NULL\nAND y=NULL");
+            check(nulls.Contains("Строка 1  ·  Сравнение с NULL") && nulls.Contains("Строка 2  ·  Сравнение с NULL"));
+            check(reportHints("SELECT flag$update, flag#delete FROM t").Contains("Известных признаков не найдено"));
+            check(reportHints("SELECT TRUNC(a.d) FROM a").Contains("функциональный индекс"));
             string parameters=reportHints("SELECT &p7, &p8, :bind FROM dual");
             check(parameters.Contains("SQL*Plus") && parameters.Contains("Bind."));
             string masked=reportHints("SELECT 'x''&p7 :p', \"&p8\" FROM t /* :b */ -- &&x");
@@ -776,7 +789,7 @@ FROM v26_counts;";
 
         internal Workbench()
         {
-            Text="SQL Optimizer V29   |   Oracle 12c   |   Локальный анализ";
+            Text="SQL Optimizer V30   |   Oracle 12c   |   Локальный анализ";
             Font=new Font("Segoe UI",10f);
             AutoScaleMode=AutoScaleMode.Dpi;
             StartPosition=FormStartPosition.CenterScreen;
@@ -838,7 +851,7 @@ FROM v26_counts;";
             output.SelectedIndexChanged+=delegate { RefreshCopy(); };
             bar.Controls.Add(copy);
             bar.Controls.Add(Tool("Самопроверка",delegate {
-                Guard(delegate { MessageBox.Show(this, Review.Tests(), "Проверка V29"); });
+                Guard(delegate { MessageBox.Show(this, Review.Tests(), "Проверка V30"); });
             }));
             layout.Controls.Add(bar,0,3);
             layout.Controls.Add(output,0,4);

@@ -50,6 +50,31 @@ def metadata(schema):
     return out
 
 
+def schema_object(data, name):
+    """Match exact qualified names, or one unambiguous supplied basename.
+
+    The export is not proof of Oracle current_schema or synonym resolution.
+    """
+    if not name or not name.isascii():
+        return None, {}
+    name = name.upper()
+    if "." in name:
+        return (name, data[name]) if name in data else (None, {})
+    matches = [k for k in data if k.rsplit(".", 1)[-1] == name]
+    if len(matches) == 1:
+        return matches[0], data[matches[0]]
+    return None, {}
+
+
+def conjuncts(node):
+    if node is None:
+        return []
+    node = node.unnest()
+    if isinstance(node, E.And):
+        return conjuncts(node.left) + conjuncts(node.right)
+    return [node]
+
+
 def _span(node):
     tokens = [n.meta for n in node.walk() if "start" in n.meta]
     if not tokens:
@@ -61,7 +86,7 @@ def _period_advice(tree, fn, sql, simple, tables, resolve, candidate):
     """A single positive WHERE predicate on a direct Oracle DATE source."""
     if (not simple or not isinstance(tree, E.Select) or len(tables)!=1 or
             any(v for k,v in tree.args.items() if k not in {"expressions","from_","where","group","order"})
-            or any(v for k,v in tables[0].args.items() if k not in {"this","alias"})
+            or any(v for k,v in tables[0].args.items() if k not in {"this","alias","db"})
             or any(n.comments for n in tree.walk())):
         return "Нужен простой SELECT из одной таблицы без JOIN, WITH, комментариев и ограничения строк."
     if any(c in sql for c in (":","&","?")) or tree.find(E.Placeholder,E.Parameter):
@@ -156,7 +181,10 @@ def analyze(sql, dialect="oracle", schema=None):
     simple = (not non_ascii and len(list(tree.find_all(E.Select))) == 1 and not tree.args.get("with_")
               and not any(c.db or c.catalog for c in tree.find_all(E.Column))
               and not any(i.quoted for i in tree.find_all(E.Identifier))
-              and all(isinstance(t.this, E.Identifier) and not t.db and not t.catalog for t in tables)
+              and all(isinstance(t.this, E.Identifier) and not t.catalog
+                      and all(re.fullmatch(IDENT, part.name) for part in t.parts)
+                      and not any(v for k,v in t.args.items() if k not in {"this","alias","db"})
+                      for t in tables)
               and len({t.alias_or_name.upper() for t in tables}) == len(tables))
     if non_ascii:
         result["warning"] = "Имена вне ASCII. Привязка схемы и автоматические замены отключены."
@@ -206,7 +234,7 @@ def analyze(sql, dialect="oracle", schema=None):
                 t = sources[key]
                 if (isinstance(t,E.Table) and not t.catalog
                         and (t.db or t.name.upper() not in cte_names)):
-                    entry = data.get(".".join(filter(None,[t.db,t.name])).upper(),{})
+                    _, entry = schema_object(data, ".".join(filter(None,[t.db,t.name])))
                     return entry, entry.get("columns",{}).get(col.name.upper())
                 break
             if not col.table or not scope.can_be_correlated:
@@ -238,6 +266,12 @@ def analyze(sql, dialect="oracle", schema=None):
         new = sql[:start] + replacement + sql[end:]
         if not isinstance(sqlglot.parse_one(new, read="oracle"), E.Select):
             return False
+        if not tables[0].db:
+            key, _ = schema_object(data, tables[0].name)
+            if key and "." in key:
+                reason += f" Имя без OWNER сопоставлено с {key} только по загруженной схеме; подтвердите CURRENT_SCHEMA, синонимы и физический источник."
+        if "TRUNC" in pattern.upper():
+            reason += " Проверьте функциональный индекс по TRUNC: диапазон может лишить доступа по этому индексу."
         result["alternatives"].append(dict(status="гипотеза", title=title, detail=reason, sql=new, span=span))
         return True
 
@@ -267,6 +301,8 @@ def analyze(sql, dialect="oracle", schema=None):
                     not isinstance(x,E.Literal) or (dialect=="oracle" and x.is_string and x.this=="")
                     for x in values):
                 note(n,"NOT IN и NULL","NULL справа может исключить все строки. Перед NOT EXISTS проверьте NULL с обеих сторон и пустой набор.")
+        if isinstance(n,E.NEQ) and isinstance(n.right,E.All):
+            note(n,"<> ALL и NULL","Семантика как NOT IN: NULL справа может исключить строки. Проверьте NULL с обеих сторон и пустой набор.")
         if isinstance(n,(E.EQ,E.NEQ)) and any(isinstance(side,E.Null) for side in (n.left,n.right)):
             note(n,"Сравнение с NULL","Результат UNKNOWN. Уточните намерение перед заменой на IS NULL.")
         if isinstance(n,E.Like) and isinstance(n.right,E.Literal) and n.right.this.startswith("%"):
@@ -279,31 +315,57 @@ def analyze(sql, dialect="oracle", schema=None):
         right = join.this
         if not isinstance(right, E.Table):
             continue
+        q = join.find_ancestor(E.Select)
+        where = q.args.get("where")
+        terms = conjuncts(where.this if where else None)
+        alias = right.alias_or_name.upper()
+
+        def right_col(col):
+            return isinstance(col,E.Column) and col.table and col.table.upper()==alias and not col.db and not col.args.get("join_mark")
+
         if join.side == "LEFT" and not quoted:
-            where = join.find_ancestor(E.Select).args.get("where")
-            if where:
-                root = where.this.unnest()
-                for term in root.flatten() if isinstance(root,E.And) else [root]:
-                    term = term.unnest()
-                    if not isinstance(term,(E.EQ,E.NEQ,E.GT,E.GTE,E.LT,E.LTE)):
-                        continue
+            for term in terms:
+                reject_null = False
+                if isinstance(term,(E.EQ,E.NEQ,E.GT,E.GTE,E.LT,E.LTE)):
                     col, value = term.left, term.right
                     if isinstance(col,E.Literal):
                         col, value = value, col
-                    if (isinstance(col,E.Column) and col.table
-                            and col.table.upper()==right.alias_or_name.upper()
-                            and isinstance(value,E.Literal)):
-                        note(term,"Фильтр после LEFT JOIN","Строка без совпадения получает NULL справа и не проходит WHERE. Перенос в ON сохранит её и изменит результат.")
+                    reject_null = right_col(col) and isinstance(value,E.Literal)
+                elif isinstance(term,E.In):
+                    reject_null = right_col(term.this) and bool(term.expressions or term.args.get("query"))
+                elif isinstance(term,E.Between):
+                    reject_null = right_col(term.this) and all(term.args.get(k) is not None for k in ("low","high"))
+                elif isinstance(term,E.Not) and isinstance(term.this,E.Is):
+                    reject_null = right_col(term.this.this) and isinstance(term.this.expression,E.Null)
+                if reject_null:
+                    note(term,"Фильтр после LEFT JOIN","Строка без совпадения получает NULL справа и не проходит WHERE. Перенос в ON сохранит её и изменит результат.")
         cond = join.args.get("on")
-        scope = scopes.get(id(join.find_ancestor(E.Select)))
+        scope = scopes.get(id(q))
         aliases = {k.upper() for k,_ in scope.references} if scope else set()
         keys, comparable = set(), set()
         unique = []
-        alias = right.alias_or_name.upper()
-        for term in cond.flatten() if isinstance(cond,E.And) else [cond]:
+        # A comma join may have its conditions in WHERE, including Oracle (+).
+        # Only direct equality conjuncts count; never infer through OR or subqueries.
+        comma = not any(join.args.get(k) for k in ("on","using","side","kind","method"))
+        join_terms = conjuncts(cond)
+        if comma and not quoted:
+            join_terms = terms
+        if not cond and not join.args.get("using") and (comma or join.kind=="CROSS") and not quoted:
+            # Warn only when absence of a linking predicate is evident.
+            # Unqualified columns, nested queries, and complex OR are uncertain.
+            all_cols = list(where.find_all(E.Column)) if where else []
+            linked = any(
+                alias in names and bool(names & (aliases-{alias}))
+                for term in terms
+                for names in [{c.table.upper() for c in term.find_all(E.Column)}])
+            uncertain = any(not c.table or c.db or c.catalog for c in all_cols) or bool(where and where.find(E.Select,E.Or))
+            if not uncertain and not linked:
+                note(join,"Возможное декартово произведение","Нет видимого условия связи этой таблицы с другими. Проверьте, намеренно ли перемножаются строки.")
+        for term in join_terms:
             if isinstance(term,E.EQ) and all(isinstance(c,E.Column) for c in (term.left,term.right)):
                 for col,other in [(term.left,term.right),(term.right,term.left)]:
-                    if col.table.upper()==alias and other.table.upper() in aliases-{alias}:
+                    if (col.table.upper()==alias and other.table.upper() in aliases-{alias}
+                            and not other.args.get("join_mark") and not col.db and not other.db):
                         keys.add(col.name.upper())
                         entry, typ = resolve(col)
                         unique = entry.get("unique",[])
@@ -323,7 +385,7 @@ def analyze(sql, dialect="oracle", schema=None):
                             if c.find_ancestor(E.Join) is not join)):
                 note(join,"Возможно лишний LEFT JOIN","По схеме ключ справа уникален, типы сопоставимы, внешних ссылок не видно. Проверьте полноту ключа, зависимости и кратности до удаления.")
             continue
-        note(join, "Проверьте кратность JOIN", "Уникальность ключа справа не подтверждена. Сравните число строк на ключ до и после JOIN.")
+        note(join, "Проверьте кратность JOIN", "Уникальность ключа справа не подтверждена. Для импортированных PK/UK нужен полный размер ключа KEY_SIZE; неполные и старые выгрузки не подтверждают уникальность. Сравните число строк на ключ до и после JOIN.")
     for scope in scopes.values():
         sub = scope.expression
         if not isinstance(sub,E.Select):
@@ -391,7 +453,7 @@ def analyze(sql, dialect="oracle", schema=None):
             if not isinstance(col, E.Column):
                 continue
             entry, typ = resolve(col)
-            msg = f"Тип {typ or 'не задан'}. Функция может мешать доступу по диапазону."
+            msg = f"Тип {typ or 'не задан'}. Функция может мешать доступу по диапазону; проверьте функциональный индекс по TRUNC."
             if any(i[0] == col.name.upper() for i in entry.get("indexes", [])):
                 msg += " Указан индекс с этой ведущей колонкой. Сверьте access и filter."
             ok = False

@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>SQL Optimizer · V21 · Локальная лаборатория</title>
+<title>SQL Optimizer · Python · Локальная лаборатория</title>
 <link rel="stylesheet" href="/style.css">
 <script src="/evidence.js" defer></script>
 <script src="/ui.js" defer></script>
@@ -35,7 +35,7 @@
 <details id="planBox"><summary>Добавить DBMS_XPLAN к SQL · необязательно</summary>
 <label>План этого запроса<textarea id="attached" maxlength="96000" spellcheck="false" autocomplete="off"></textarea></label></details></div>
 <details id="context"><summary>Схема <small id="meta"></small></summary>
-<p>Выберите CSV, JSON или XLSX. Нужны TABLE_NAME, COLUMN_NAME и DATA_TYPE. Пример CSV загружается тем же обработчиком.</p>
+<p>Выберите CSV, JSON или XLSX. Нужны TABLE_NAME, COLUMN_NAME и DATA_TYPE. Пример CSV загружается тем же обработчиком. Для PK/UK из словаря нужен полный KEY_SIZE; неполные ключи остаются только справочными. OWNER без квалификатора сопоставляется только при одном совпадении в выгрузке; подтвердите объект в Oracle.</p>
 <button id="csvExample" class="link">Импортировать пример CSV</button><small id="loaded"></small>
 <input type="file" id="file" accept=".csv,.json,.xlsx" aria-label="Импорт схемы">
 <button id="dictionary" class="link">SQL выгрузки Oracle</button><pre id="extract"></pre>

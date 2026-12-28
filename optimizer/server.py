@@ -64,8 +64,9 @@ class Handler(BaseHTTPRequestHandler):
         self.wfile.write(body)
 
     def authorized(self):
-        host = "127.0.0.1:" + str(self.server.server_port)
-        return (self.headers.get("Host") == host and
+        port = str(self.server.server_port)
+        host = self.headers.get("Host")
+        return (host in ("127.0.0.1:" + port, "localhost:" + port) and
                 self.headers.get("Origin", "http://" + host) == "http://" + host and
                 self.headers.get("Sec-Fetch-Site","same-origin") in ("same-origin","none"))
 
