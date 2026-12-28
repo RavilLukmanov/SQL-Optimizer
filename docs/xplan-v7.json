@@ -1,0 +1,91 @@
+{
+  "tp": 13,
+  "fp": 0,
+  "fn": 3,
+  "rejected_invalid": 0,
+  "invalid": 0,
+  "valid": 7,
+  "rejected_valid": 0,
+  "rows": [
+    {
+      "case": "partition_wrapper",
+      "expected": [
+        "0:6",
+        "1:8"
+      ],
+      "reported": [
+        "0:6"
+      ]
+    },
+    {
+      "case": "px_ambiguous",
+      "expected": [
+        "0:3"
+      ],
+      "reported": [
+        "0:3"
+      ]
+    },
+    {
+      "case": "alias_swap",
+      "expected": [
+        "0:7",
+        "1:2",
+        "2:1"
+      ],
+      "reported": [
+        "0:7",
+        "1:2",
+        "2:1"
+      ]
+    },
+    {
+      "case": "px_branch",
+      "expected": [
+        "0:8",
+        "1:5",
+        "2:4",
+        "3:7",
+        "4:6"
+      ],
+      "reported": [
+        "0:8",
+        "1:5",
+        "2:4",
+        "3:7",
+        "4:6"
+      ]
+    },
+    {
+      "case": "join_change",
+      "expected": [
+        "0:0",
+        "2:4",
+        "3:3"
+      ],
+      "reported": [
+        "0:0"
+      ]
+    },
+    {
+      "case": "alias_missing",
+      "expected": [
+        "0:0"
+      ],
+      "reported": [
+        "0:0"
+      ]
+    },
+    {
+      "case": "inactive_swap",
+      "expected": [
+        "0:0"
+      ],
+      "reported": [
+        "0:0"
+      ]
+    }
+  ],
+  "precision": 1.0,
+  "recall": 0.8125
+}

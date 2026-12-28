@@ -1,0 +1,23 @@
+WHENEVER SQLERROR EXIT FAILURE ROLLBACK
+BEGIN
+  IF USER <> 'SQLMVP_LAB' OR SYS_CONTEXT('USERENV','CURRENT_SCHEMA') <> 'SQLMVP_LAB' THEN
+    RAISE_APPLICATION_ERROR(-20010,'Wrong test schema');
+  END IF;
+END;
+/
+WHENEVER SQLERROR EXIT FAILURE ROLLBACK
+SET DEFINE OFF
+SET TRANSACTION READ ONLY;
+-- Expected 6 vs 0. COUNT returns one row even when no rows qualify.
+SELECT COUNT(*) FROM mvp_orders WHERE EXISTS (SELECT COUNT(*) FROM mvp_clients WHERE cid=-1);
+SELECT COUNT(*) FROM mvp_orders WHERE EXISTS (SELECT 1 FROM mvp_clients WHERE cid=-1);
+-- Expected 3 vs 4. ID 1 qualifies twice.
+SELECT COUNT(*) FROM mvp_orders WHERE cid=10 OR amount=1 OR id=3;
+SELECT COUNT(*) FROM (
+ SELECT id FROM mvp_orders WHERE cid=10
+ UNION ALL SELECT id FROM mvp_orders WHERE amount=1 OR id=3
+);
+-- Expected 1 vs 3 (noon and last second).
+SELECT COUNT(*) FROM mvp_orders WHERE d BETWEEN DATE '2024-02-28' AND DATE '2024-02-29';
+SELECT COUNT(*) FROM mvp_orders WHERE d>=DATE '2024-02-28' AND d<DATE '2024-03-01';
+ROLLBACK;

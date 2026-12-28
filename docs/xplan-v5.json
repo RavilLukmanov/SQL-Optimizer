@@ -1,0 +1,168 @@
+{
+  "dev": {
+    "tp": 3,
+    "fp": 1,
+    "fn": 6,
+    "rejected_invalid": 1,
+    "invalid": 1,
+    "valid": 3,
+    "rejected_valid": 0,
+    "rows": [
+      {
+        "case": "aliases",
+        "expected": [
+          "0:0"
+        ],
+        "reported": [
+          "0:0",
+          "1:1"
+        ]
+      },
+      {
+        "case": "siblings",
+        "expected": [
+          "0:0",
+          "1:7",
+          "2:8",
+          "3:5",
+          "4:6"
+        ],
+        "reported": [
+          "0:0"
+        ]
+      },
+      {
+        "case": "whitespace",
+        "expected": [
+          "0:0",
+          "1:8",
+          "2:6"
+        ],
+        "reported": [
+          "0:0"
+        ]
+      }
+    ],
+    "precision": 0.75,
+    "recall": 0.3333333333333333
+  },
+  "control": {
+    "tp": 13,
+    "fp": 1,
+    "fn": 11,
+    "rejected_invalid": 3,
+    "invalid": 3,
+    "valid": 10,
+    "rejected_valid": 0,
+    "rows": [
+      {
+        "case": "parallel",
+        "expected": [
+          "0:8",
+          "1:6",
+          "2:7",
+          "3:3",
+          "4:5"
+        ],
+        "reported": [
+          "0:8"
+        ]
+      },
+      {
+        "case": "adaptive",
+        "expected": [
+          "0:4",
+          "1:5",
+          "2:8",
+          "3:7"
+        ],
+        "reported": [
+          "0:4",
+          "1:5",
+          "2:8",
+          "3:7"
+        ]
+      },
+      {
+        "case": "partition",
+        "expected": [
+          "0:0",
+          "2:4"
+        ],
+        "reported": [
+          "0:0",
+          "2:4"
+        ]
+      },
+      {
+        "case": "spill",
+        "expected": [
+          "0:1"
+        ],
+        "reported": [
+          "0:1"
+        ]
+      },
+      {
+        "case": "reordered",
+        "expected": [
+          "0:0",
+          "1:3",
+          "2:4",
+          "3:1",
+          "4:2"
+        ],
+        "reported": [
+          "0:0"
+        ]
+      },
+      {
+        "case": "indistinguishable",
+        "expected": [
+          "0:0"
+        ],
+        "reported": [
+          "0:0"
+        ]
+      },
+      {
+        "case": "changed_alias",
+        "expected": [
+          "0:0"
+        ],
+        "reported": [
+          "0:0",
+          "1:1"
+        ]
+      },
+      {
+        "case": "same_id_other_source",
+        "expected": [],
+        "reported": []
+      },
+      {
+        "case": "wrapped",
+        "expected": [
+          "0:0",
+          "2:5",
+          "7:3"
+        ],
+        "reported": [
+          "0:0"
+        ]
+      },
+      {
+        "case": "new_parent",
+        "expected": [
+          "0:0",
+          "1:2"
+        ],
+        "reported": [
+          "0:0"
+        ]
+      }
+    ],
+    "precision": 0.9285714285714286,
+    "recall": 0.5416666666666666
+  }
+}

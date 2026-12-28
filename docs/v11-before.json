@@ -1,0 +1,112 @@
+{
+  "tp": 9,
+  "fp": 2,
+  "fn": 10,
+  "rejected_invalid": 0,
+  "invalid": 1,
+  "valid": 11,
+  "rejected_valid": 0,
+  "rows": [
+    {
+      "case": "px_deep_swap",
+      "expected": [
+        "0:7",
+        "1:11",
+        "2:12",
+        "3:13",
+        "4:8",
+        "5:9",
+        "6:10"
+      ],
+      "reported": [
+        "0:7"
+      ]
+    },
+    {
+      "case": "px_indistinguishable",
+      "expected": [
+        "0:7"
+      ],
+      "reported": [
+        "0:7"
+      ]
+    },
+    {
+      "case": "block_swap",
+      "expected": [
+        "0:3",
+        "1:5",
+        "2:4"
+      ],
+      "reported": [
+        "0:3"
+      ]
+    },
+    {
+      "case": "new_block",
+      "expected": [],
+      "reported": [
+        "1:1"
+      ]
+    },
+    {
+      "case": "missing_block",
+      "expected": [],
+      "reported": [
+        "1:5"
+      ]
+    },
+    {
+      "case": "parent_change",
+      "expected": [
+        "0:4",
+        "2:7",
+        "3:6"
+      ],
+      "reported": [
+        "0:4"
+      ]
+    },
+    {
+      "case": "parent_weak",
+      "expected": [],
+      "reported": []
+    },
+    {
+      "case": "moved_predicate_changed",
+      "expected": [],
+      "reported": []
+    },
+    {
+      "case": "metrics_unknown",
+      "expected": [
+        "0:2",
+        "1:3"
+      ],
+      "reported": [
+        "0:2",
+        "1:3"
+      ]
+    },
+    {
+      "case": "predicate_swap",
+      "expected": [
+        "0:5",
+        "1:7",
+        "2:6"
+      ],
+      "reported": [
+        "0:5",
+        "1:7",
+        "2:6"
+      ]
+    },
+    {
+      "case": "same_alias_twice",
+      "expected": [],
+      "reported": []
+    }
+  ],
+  "precision": 0.8181818181818182,
+  "recall": 0.47368421052631576
+}

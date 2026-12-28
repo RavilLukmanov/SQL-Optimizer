@@ -1,0 +1,71 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>SQL Optimizer · V21 · Локальная лаборатория</title>
+<link rel="stylesheet" href="/style.css">
+<script src="/evidence.js" defer></script>
+<script src="/ui.js" defer></script>
+</head>
+<body>
+<header><div class="wrap bar">
+<div class="brand"><svg viewBox="0 0 36 36" aria-hidden="true"><rect width="36" height="36" rx="10" fill="#2044bd"/><path d="M10 10v16m0-8h8m-8 8h15" stroke="white" fill="none" stroke-width="2"/><g fill="#abf4db"><circle cx="10" cy="10" r="3"/><circle cx="19" cy="18" r="3"/><circle cx="26" cy="26" r="3"/></g></svg>SQL Optimizer</div>
+<nav id="modes" aria-label="Режим"><button data-mode="sql">Анализ SQL</button><button data-mode="plan">План Oracle</button><button data-mode="pair">SQL до / SQL после</button><button data-mode="lab">Демонстрации</button></nav>
+<span class="local">● &nbsp;Локально</span></div></header>
+<main class="wrap">
+<div class="intro"><div><h1 id="heading"></h1><p id="lead"></p></div><span class="tag" id="scope"></span></div>
+<div class="steps" id="steps" role="group" aria-label="Этапы проверки">
+<button data-step="editor">1 · Запрос</button>
+<button data-step="schema">2 · Метаданные</button>
+<button data-step="alternatives">3 · Кандидаты</button>
+<button data-step="before">4 · До и после</button>
+<button data-step="planA">5 · Планы</button>
+<button data-step="verify">6 · Скрипт</button>
+</div>
+<div id="workspace">
+<section class="panel">
+<div class="row"><label for="editor" id="editorName">Запрос</label><select aria-label="Диалект SQL" id="dialect"><option value="oracle">Oracle · 12c</option><option value="postgres">PostgreSQL</option><option value="duckdb">DuckDB</option></select><button class="link" id="sample">Пример</button><button class="link" id="clear">Очистить</button></div>
+<div id="planImport" class="row" hidden><button id="planExample" class="link">Учебный TXT</button><label for="planFile">План TXT · UTF-8</label><input type="file" id="planFile" accept=".txt,.log,text/plain"></div>
+<label id="sqlLoad">SQL · UTF-8 <input id="sqlFile" type="file" accept=".sql,.txt"></label>
+<textarea id="editor" placeholder="Вставьте текст или выберите пример" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" aria-label="Текст для анализа"></textarea>
+<div class="row sub"><small id="stats"></small><button class="link" id="copy" aria-live="polite">Скопировать</button></div>
+<div id="joint">
+<div class="row"><button class="link" id="guided">Пример SQL + план</button><button class="link" id="trap">Ловушка EXISTS</button><button class="link" id="month">Февраль 2024</button><button class="link" id="year">Год 2024</button></div>
+<details id="planBox"><summary>Добавить DBMS_XPLAN к SQL · необязательно</summary>
+<label>План этого запроса<textarea id="attached" maxlength="96000" spellcheck="false" autocomplete="off"></textarea></label></details></div>
+<details id="context"><summary>Схема <small id="meta"></small></summary>
+<p>Выберите CSV, JSON или XLSX. Нужны TABLE_NAME, COLUMN_NAME и DATA_TYPE. Пример CSV загружается тем же обработчиком.</p>
+<button id="csvExample" class="link">Импортировать пример CSV</button><small id="loaded"></small>
+<input type="file" id="file" accept=".csv,.json,.xlsx" aria-label="Импорт схемы">
+<button id="dictionary" class="link">SQL выгрузки Oracle</button><pre id="extract"></pre>
+<p>JSON с типами колонок. Необязательные indexes и unique содержат списки колонок. Только простые имена без кавычек.</p>
+<textarea id="schema" aria-label="Схема JSON" autocomplete="off" autocorrect="off" spellcheck="false" placeholder='{"orders":{"columns":{"ts":"DATE"},"indexes":[["ts"]]}}'></textarea></details>
+<div class="row action"><button class="link" id="exportReport" title="Без текста SQL и значений предикатов">Отчёт JSON</button><button class="link" id="previewReport">Показать JSON</button><small>Без исполнения</small><button id="analyze" class="primary">Анализировать</button></div>
+</section>
+<section class="panel"><div class="row tabs" id="tabs"><button id="diagnostics">Диагностика</button><button id="alternatives">Альтернативы</button></div>
+<div id="activity" role="status" aria-live="polite"></div><div id="results" aria-live="polite"></div></section>
+</div>
+<section class="panel" id="comparison" hidden>
+<p>Используйте две версии одного запроса. Для сравнения планов вставьте отдельный DBMS_XPLAN каждой версии. Скрипт доступен для простого SELECT, одного INNER JOIN или проекции одного CTE. Для COUNT подтвердите таблицу ниже. Прочие агрегаты, DISTINCT внутри COUNT и параметры требуют ручной сверки.</p>
+<div class="row"><strong>Учебные пары</strong><button id="demoCount">Отчёт COUNT</button><button id="demoJoin">INNER JOIN</button><button id="demoCte">WITH</button><button id="demoBind">Параметры</button></div>
+<div class="pair">
+<label>SQL до<textarea id="before" spellcheck="false"></textarea></label>
+<label>SQL после<textarea id="after" spellcheck="false"></textarea></label>
+<label>План до<textarea id="planA" spellcheck="false"></textarea></label>
+<label>План после<textarea id="planB" spellcheck="false"></textarea></label>
+</div>
+<label for="confirmed">Только для COUNT · подтверждаю физическую таблицу своей тестовой схемы</label>
+<input type="text" id="confirmed" maxlength="30" autocomplete="off" spellcheck="false" placeholder="Введите имя таблицы">
+<p>Пример использует MVP_ORDERS. Введите имя после проверки источника. Нужны алиас таблицы, явный AS у каждого результата и те же ключи GROUP BY. Без подтверждения доступен ручной план.</p>
+<div class="row"><button id="diff">Сравнить текст</button><button id="pxDemo">Пример PX</button><button id="plans">Сравнить планы</button><button class="primary" id="verify">Скрипт проверки / план сверки</button></div>
+<div id="delta" aria-live="polite"></div></section>
+<div id="lab" hidden>
+<aside class="panel" id="scenarios" aria-label="Сценарии"></aside>
+<section class="panel mainlab"><div class="row"><h2 id="caseName"></h2><button class="primary" id="run">Запустить демо</button></div>
+<p id="why"></p><div class="row tabs"><button id="queries">Два запроса</button><button id="compare">Сравнение</button></div>
+<div id="report" aria-live="polite"></div></section>
+</div>
+<div id="error" role="alert"></div>
+<footer>Данные остаются на этом компьютере. Нет подключения к Oracle и отправки SQL в облако. Для работы используйте обезличенный текст.</footer>
+</main></body></html>

@@ -1,0 +1,12 @@
+SQL_ID  synthetic, child number 0
+Plan hash value: 123456
+------------------------------------------------------------------------------------
+| Id  | Operation         | Name   | Starts | E-Rows | A-Rows | A-Time     | Buffers |
+------------------------------------------------------------------------------------
+|   0 | SELECT STATEMENT  |        |      1 |        |    400 |00:00:00.03 |      60 |
+|*  1 |  TABLE ACCESS FULL| ORDERS |      2 |      5 |    400 |00:00:00.02 |      60 |
+------------------------------------------------------------------------------------
+Predicate Information (identified by operation id):
+---------------------------------------------------
+   1 - filter(TRUNC("PLACED_AT")=TO_DATE('2024-02-29','YYYY-MM-DD'))
+       access("CUSTOMER_ID"=42)

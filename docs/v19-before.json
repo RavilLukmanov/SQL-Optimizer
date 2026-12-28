@@ -1,0 +1,19 @@
+{
+  "passed": 14,
+  "total": 27,
+  "failed": [
+    "nul",
+    "unknown_unicode_table",
+    "truncated",
+    "padded_duplicate",
+    "unicode_id",
+    "elapsed_marker",
+    "csv_alias",
+    "csv_nul",
+    "json_duplicate",
+    "json_bool",
+    "json_nested",
+    "json_nan",
+    "json_bom"
+  ]
+}

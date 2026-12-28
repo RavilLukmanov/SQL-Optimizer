@@ -1,0 +1,30 @@
+{
+  "passed": 24,
+  "total": 24,
+  "checks": {
+    "host": true,
+    "origin": true,
+    "route": true,
+    "root_type": true,
+    "value_type": true,
+    "invalid_json": true,
+    "duplicate_key": true,
+    "large": true,
+    "wrong_demo": true,
+    "nested": true,
+    "unsupported": true,
+    "syntax": true,
+    "schema": true,
+    "csv_short": true,
+    "csv_quotes": true,
+    "csv_duplicate": true,
+    "plan_id": true,
+    "plan_counter": true,
+    "repeat": true,
+    "export_sql": true,
+    "export_plan": true,
+    "export_pair": true,
+    "server_logs": true,
+    "worktree": true
+  }
+}

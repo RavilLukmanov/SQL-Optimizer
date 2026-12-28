@@ -1,0 +1,14 @@
+{
+  "total": 26,
+  "passed": 20,
+  "issued": 6,
+  "exact": 3,
+  "failed": [
+    "bad_precision",
+    "sample",
+    "volatile",
+    "left_conversion",
+    "left_unknown",
+    "left_linguistic"
+  ]
+}

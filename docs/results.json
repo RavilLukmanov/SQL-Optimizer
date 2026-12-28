@@ -1,0 +1,401 @@
+[
+  {
+    "engine": "DuckDB 2.0.1",
+    "case": "day",
+    "status": "match",
+    "detail": "Совпали строки с учётом кратности. Только на этих данных.",
+    "verdict": "Вариант быстрее в этой серии в 21.96×.",
+    "identical": false,
+    "versions": [
+      {
+        "sql": "SELECT count(*) AS n, sum(amount) AS total FROM sales\nWHERE strftime(ts, '%Y-%m-%d') = '2024-02-29'",
+        "plan": "╭─ Ungrouped Aggregate ───────────────────╮\n│ Aggregates: count_star(),               │\n│             sum_no_overflow(#0)         │\n│ ~1 row                                  │\n╰────────────────────┬────────────────────╯\n╭─ Projection ───────┴────────────────────╮\n│ Projections: amount                     │\n│ ~1 row                                  │\n╰────────────────────┬────────────────────╯\n╭─ Seq Scan ─────────┴────────────────────╮\n│ Table: \"temp\".main.sales                │\n│ Type: Sequential Scan                   │\n│ Projections: amount                     │\n│ Filters:                                │\n│ strftime(ts, '%Y-%m-%d') = '2024-02-29' │\n│ ~1 row                                  │\n╰─────────────────────────────────────────╯\n",
+        "count": 1,
+        "schema": [
+          [
+            "n",
+            "BIGINT"
+          ],
+          [
+            "total",
+            "DECIMAL(38,2)"
+          ]
+        ],
+        "sample": [
+          "(2882, 10646661.00)"
+        ],
+        "times": [
+          11.606958,
+          11.852625,
+          11.344875,
+          11.11175,
+          11.890208,
+          11.433208,
+          11.687416,
+          11.811916
+        ],
+        "median": 11.647187
+      },
+      {
+        "sql": "SELECT count(*) AS n, sum(amount) AS total FROM sales\nWHERE ts >= TIMESTAMP '2024-02-29'\n  AND ts < TIMESTAMP '2024-03-01'",
+        "plan": "╭─ Ungrouped Aggregate ────────────────────────────────────────────────────────────────╮\n│ Aggregates: count_star(), sum_no_overflow(#0)                                        │\n│ ~1 row                                                                               │\n╰───────────────────────────────────────────┬──────────────────────────────────────────╯\n╭─ Projection ──────────────────────────────┴──────────────────────────────────────────╮\n│ Projections: amount                                                                  │\n│ ~60,000 rows                                                                         │\n╰───────────────────────────────────────────┬──────────────────────────────────────────╯\n╭─ Seq Scan ────────────────────────────────┴──────────────────────────────────────────╮\n│ Table: \"temp\".main.sales                                                             │\n│ Type: Sequential Scan                                                                │\n│ Projections: amount                                                                  │\n│ Filters:                                                                             │\n│ (ts >= '2024-02-29 00:00:00'::TIMESTAMP) AND (ts < '2024-03-01 00:00:00'::TIMESTAMP) │\n│ ~60,000 rows                                                                         │\n╰──────────────────────────────────────────────────────────────────────────────────────╯\n",
+        "count": 1,
+        "schema": [
+          [
+            "n",
+            "BIGINT"
+          ],
+          [
+            "total",
+            "DECIMAL(38,2)"
+          ]
+        ],
+        "sample": [
+          "(2882, 10646661.00)"
+        ],
+        "times": [
+          0.622833,
+          0.44375,
+          0.731167,
+          0.447667,
+          0.690417,
+          0.521125,
+          0.539459,
+          0.414
+        ],
+        "median": 0.530292
+      }
+    ]
+  },
+  {
+    "engine": "DuckDB 2.0.1",
+    "case": "aggregate",
+    "status": "match",
+    "detail": "Совпали строки с учётом кратности. Только на этих данных.",
+    "verdict": "Устойчивого выигрыша не видно. Разница может быть шумом.",
+    "identical": false,
+    "versions": [
+      {
+        "sql": "SELECT (SELECT sum(amount) FROM sales WHERE dept = 1) AS a,\n       (SELECT sum(amount) FROM sales WHERE dept = 2) AS b",
+        "plan": "╭─ Cross Product ─────────────────╮\n╰────────────────┬────────────────╯\n                 ├────────────────────────────────────╮\n╭─ Ungrouped Aggregate ───────────╮  ╭─ Ungrouped Aggregate ───────────╮\n│ Aggregates: sum_no_overflow(#0) │  │ Aggregates: sum_no_overflow(#0) │\n│ ~1 row                          │  │ ~1 row                          │\n╰────────────────┬────────────────╯  ╰────────────────┬────────────────╯\n╭─ Projection ───┴────────────────╮  ╭─ Projection ───┴────────────────╮\n│ Projections: amount             │  │ Projections: amount             │\n│ ~23,077 rows                    │  │ ~23,077 rows                    │\n╰────────────────┬────────────────╯  ╰────────────────┬────────────────╯\n╭─ Seq Scan ─────┴────────────────╮  ╭─ Seq Scan ─────┴────────────────╮\n│ Table: \"temp\".main.sales        │  │ Table: \"temp\".main.sales        │\n│ Type: Sequential Scan           │  │ Type: Sequential Scan           │\n│ Projections: amount             │  │ Projections: amount             │\n│ Filters: dept = 1               │  │ Filters: dept = 2               │\n│ ~23,077 rows                    │  │ ~23,077 rows                    │\n╰─────────────────────────────────╯  ╰─────────────────────────────────╯\n",
+        "count": 1,
+        "schema": [
+          [
+            "a",
+            "DECIMAL(38,2)"
+          ],
+          [
+            "b",
+            "DECIMAL(38,2)"
+          ]
+        ],
+        "sample": [
+          "(110522624.00, 110551758.00)"
+        ],
+        "times": [
+          1.108125,
+          1.101958,
+          1.037208,
+          1.559375,
+          1.284292,
+          1.090042,
+          1.129125,
+          1.292666
+        ],
+        "median": 1.118625
+      },
+      {
+        "sql": "SELECT sum(amount) FILTER (WHERE dept = 1) AS a,\n       sum(amount) FILTER (WHERE dept = 2) AS b FROM sales",
+        "plan": "╭─ Ungrouped Aggregate ─────────────────────────────╮\n│ Aggregates:                                       │\n│ sum_no_overflow(#0) FILTER (WHERE #1) Filter: #1, │\n│ sum_no_overflow(#2) FILTER (WHERE #3) Filter: #3  │\n│ ~1 row                                            │\n╰─────────────────────────┬─────────────────────────╯\n╭─ Projection ────────────┴─────────────────────────╮\n│ Projections: amount, dept = 1, amount, dept = 2   │\n│ ~300,000 rows                                     │\n╰─────────────────────────┬─────────────────────────╯\n╭─ Seq Scan ──────────────┴─────────────────────────╮\n│ Table: \"temp\".main.sales                          │\n│ Type: Sequential Scan                             │\n│ Projections: dept, amount                         │\n│ ~300,000 rows                                     │\n╰───────────────────────────────────────────────────╯\n",
+        "count": 1,
+        "schema": [
+          [
+            "a",
+            "DECIMAL(38,2)"
+          ],
+          [
+            "b",
+            "DECIMAL(38,2)"
+          ]
+        ],
+        "sample": [
+          "(110522624.00, 110551758.00)"
+        ],
+        "times": [
+          1.121208,
+          0.993667,
+          1.129208,
+          1.111208,
+          1.054875,
+          0.997333,
+          1.045334,
+          0.984834
+        ],
+        "median": 1.0501045
+      }
+    ]
+  },
+  {
+    "engine": "DuckDB 2.0.1",
+    "case": "top",
+    "status": "match",
+    "detail": "Совпал упорядоченный результат. Только на этих данных.",
+    "verdict": "Устойчивого выигрыша не видно. Разница может быть шумом.",
+    "identical": true,
+    "versions": [
+      {
+        "sql": "SELECT id, amount FROM sales\nORDER BY amount DESC NULLS LAST, id FETCH FIRST 20 ROWS ONLY",
+        "plan": "╭─ Top N ───────────────────────────╮\n│ Top: 20                           │\n│ Order By: amount DESC, id ASC     │\n│ ~20 rows                          │\n╰─────────────────┬─────────────────╯\n╭─ Seq Scan ──────┴─────────────────╮\n│ Table: \"temp\".main.sales          │\n│ Type: Sequential Scan             │\n│ Projections: id, amount           │\n│ Filters:                          │\n│ optional: Dynamic Filter (amount) │\n│ ~300,000 rows                     │\n╰───────────────────────────────────╯\n",
+        "count": 20,
+        "schema": [
+          [
+            "id",
+            "BIGINT"
+          ],
+          [
+            "amount",
+            "DECIMAL(14,2)"
+          ]
+        ],
+        "sample": [
+          "(8999, 8999.00)",
+          "(17999, 8999.00)",
+          "(26999, 8999.00)",
+          "(35999, 8999.00)"
+        ],
+        "times": [
+          1.618291,
+          1.661625,
+          1.57225,
+          1.594292,
+          2.514292,
+          1.666834,
+          1.634084,
+          1.701209
+        ],
+        "median": 1.6478545
+      },
+      {
+        "sql": "SELECT id, amount FROM sales\nORDER BY amount DESC NULLS LAST, id LIMIT 20",
+        "plan": "╭─ Top N ───────────────────────────╮\n│ Top: 20                           │\n│ Order By: amount DESC, id ASC     │\n│ ~20 rows                          │\n╰─────────────────┬─────────────────╯\n╭─ Seq Scan ──────┴─────────────────╮\n│ Table: \"temp\".main.sales          │\n│ Type: Sequential Scan             │\n│ Projections: id, amount           │\n│ Filters:                          │\n│ optional: Dynamic Filter (amount) │\n│ ~300,000 rows                     │\n╰───────────────────────────────────╯\n",
+        "count": 20,
+        "schema": [
+          [
+            "id",
+            "BIGINT"
+          ],
+          [
+            "amount",
+            "DECIMAL(14,2)"
+          ]
+        ],
+        "sample": [
+          "(8999, 8999.00)",
+          "(17999, 8999.00)",
+          "(26999, 8999.00)",
+          "(35999, 8999.00)"
+        ],
+        "times": [
+          2.028916,
+          1.800042,
+          1.569541,
+          1.569,
+          1.82225,
+          1.775375,
+          1.70575,
+          2.021709
+        ],
+        "median": 1.7877085
+      }
+    ]
+  },
+  {
+    "engine": "DuckDB 2.0.1",
+    "case": "wide",
+    "status": "match",
+    "detail": "Совпали строки с учётом кратности. Только на этих данных.",
+    "verdict": "Вариант медленнее в этой серии в 23.16×.",
+    "identical": false,
+    "versions": [
+      {
+        "sql": "SELECT sum(amount) AS total FROM sales",
+        "plan": "╭─ Ungrouped Aggregate ───────────╮\n│ Aggregates: sum_no_overflow(#0) │\n│ ~1 row                          │\n╰────────────────┬────────────────╯\n╭─ Projection ───┴────────────────╮\n│ Projections: amount             │\n│ ~300,000 rows                   │\n╰────────────────┬────────────────╯\n╭─ Seq Scan ─────┴────────────────╮\n│ Table: \"temp\".main.sales        │\n│ Type: Sequential Scan           │\n│ Projections: amount             │\n│ ~300,000 rows                   │\n╰─────────────────────────────────╯\n",
+        "count": 1,
+        "schema": [
+          [
+            "total",
+            "DECIMAL(38,2)"
+          ]
+        ],
+        "sample": [
+          "(1327568565.00)"
+        ],
+        "times": [
+          0.766541,
+          1.147084,
+          0.663042,
+          0.866875,
+          0.583333,
+          0.673916,
+          0.533667,
+          0.721458
+        ],
+        "median": 0.697687
+      },
+      {
+        "sql": "SELECT sum(amount) AS total\nFROM (SELECT amount FROM sales ORDER BY amount) AS sorted_sales",
+        "plan": "╭─ Ungrouped Aggregate ───────────╮\n│ Aggregates: sum_no_overflow(#0) │\n│ ~1 row                          │\n╰────────────────┬────────────────╯\n╭─ Projection ───┴────────────────╮\n│ Projections: amount             │\n│ ~300,000 rows                   │\n╰────────────────┬────────────────╯\n╭─ Order By ─────┴────────────────╮\n│ Order By: amount ASC            │\n│ ~300,000 rows                   │\n╰────────────────┬────────────────╯\n╭─ Seq Scan ─────┴────────────────╮\n│ Table: \"temp\".main.sales        │\n│ Type: Sequential Scan           │\n│ Projections: amount             │\n│ ~300,000 rows                   │\n╰─────────────────────────────────╯\n",
+        "count": 1,
+        "schema": [
+          [
+            "total",
+            "DECIMAL(38,2)"
+          ]
+        ],
+        "sample": [
+          "(1327568565.00)"
+        ],
+        "times": [
+          16.482916,
+          16.5345,
+          15.828792,
+          15.94925,
+          15.988042,
+          16.136125,
+          16.1775,
+          16.45425
+        ],
+        "median": 16.1568125
+      }
+    ]
+  },
+  {
+    "engine": "DuckDB 2.0.1",
+    "case": "duplicates",
+    "status": "different",
+    "detail": "Строка (1, NULL) · до 1 раз, после 2 раз.",
+    "verdict": "Сравнение скорости неприменимо.",
+    "identical": false,
+    "versions": [
+      {
+        "sql": "SELECT c.id, c.city FROM clients c\nWHERE EXISTS (SELECT 1 FROM tags t WHERE t.cid = c.id)",
+        "plan": "╭─ Hash Join ────────────────╮\n│ Join Type: SEMI            │\n│ Conditions: id = id        │\n│ ~1 row                     │\n╰──────────────┬─────────────╯\n               ├──────────────────────────────╮\n╭─ Seq Scan ───┴─────────────╮  ╭─ Seq Scan ──┴────────────╮\n│ Table: \"temp\".main.clients │  │ Table: \"temp\".main.tags  │\n│ Type: Sequential Scan      │  │ Type: Sequential Scan    │\n│ Projections: id, city      │  │ Projections: cid         │\n│ Filters: id <= 2           │  │ Filters: cid IS NOT NULL │\n│ ~3 rows                    │  │ ~1 row                   │\n╰────────────────────────────╯  ╰──────────────────────────╯\n",
+        "count": 2,
+        "schema": [
+          [
+            "id",
+            "INTEGER"
+          ],
+          [
+            "city",
+            "VARCHAR"
+          ]
+        ],
+        "sample": [
+          "(1, NULL)",
+          "(2, 'Тула')"
+        ],
+        "times": [
+          0.335709,
+          0.382291,
+          0.325458,
+          0.332333,
+          0.312,
+          0.338,
+          0.321458,
+          0.404333
+        ],
+        "median": 0.334021
+      },
+      {
+        "sql": "SELECT c.id, c.city FROM clients c\nJOIN tags t ON t.cid = c.id",
+        "plan": "╭─ Projection ───────────────╮\n│ Projections: id, city      │\n│ ~4 rows                    │\n╰──────────────┬─────────────╯\n╭─ Hash Join ──┴─────────────╮\n│ Join Type: INNER           │\n│ Conditions: id = cid       │\n│ ~4 rows                    │\n╰──────────────┬─────────────╯\n               ├─────────────────────────────╮\n╭─ Seq Scan ───┴─────────────╮  ╭─ Seq Scan ─┴────────────╮\n│ Table: \"temp\".main.clients │  │ Table: \"temp\".main.tags │\n│ Type: Sequential Scan      │  │ Type: Sequential Scan   │\n│ Projections: id, city      │  │ Projections: cid        │\n│ Filters: id <= 2           │  │ ~4 rows                 │\n│ ~3 rows                    │  ╰─────────────────────────╯\n╰────────────────────────────╯\n",
+        "count": 3,
+        "schema": [
+          [
+            "id",
+            "INTEGER"
+          ],
+          [
+            "city",
+            "VARCHAR"
+          ]
+        ],
+        "sample": [
+          "(1, NULL)",
+          "(2, 'Тула')",
+          "(1, NULL)"
+        ],
+        "times": [
+          0.343916,
+          0.302125,
+          0.278292,
+          0.274042,
+          0.302333,
+          0.270417,
+          0.319292,
+          0.730042
+        ],
+        "median": 0.30222899999999997
+      }
+    ]
+  },
+  {
+    "engine": "DuckDB 2.0.1",
+    "case": "nulls",
+    "status": "different",
+    "detail": "Строка (3) · до 0 раз, после 1 раз.",
+    "verdict": "Сравнение скорости неприменимо.",
+    "identical": false,
+    "versions": [
+      {
+        "sql": "SELECT id FROM clients WHERE id NOT IN (SELECT cid FROM tags)",
+        "plan": "╭─ Projection ───────────────╮\n│ Projections: #0            │\n│ ~1 row                     │\n╰──────────────┬─────────────╯\n╭─ Filter ─────┴─────────────╮\n│ Expression: NOT SUBQUERY   │\n│ ~1 row                     │\n╰──────────────┬─────────────╯\n╭─ Hash Join ──┴─────────────╮\n│ Join Type: MARK            │\n│ Conditions: id = #0        │\n│ ~3 rows                    │\n╰──────────────┬─────────────╯\n               ├─────────────────────────────╮\n╭─ Seq Scan ───┴─────────────╮  ╭─ Seq Scan ─┴────────────╮\n│ Table: \"temp\".main.clients │  │ Table: \"temp\".main.tags │\n│ Type: Sequential Scan      │  │ Type: Sequential Scan   │\n│ Projections: id            │  │ Projections: cid        │\n│ ~3 rows                    │  │ ~4 rows                 │\n╰────────────────────────────╯  ╰─────────────────────────╯\n",
+        "count": 0,
+        "schema": [
+          [
+            "id",
+            "INTEGER"
+          ]
+        ],
+        "sample": [],
+        "times": [
+          0.261875,
+          0.245833,
+          0.216209,
+          0.280667,
+          0.234708,
+          0.223208,
+          0.213,
+          0.220041
+        ],
+        "median": 0.228958
+      },
+      {
+        "sql": "SELECT c.id FROM clients c WHERE NOT EXISTS\n(SELECT 1 FROM tags t WHERE t.cid = c.id)",
+        "plan": "╭─ Hash Join ────────────────────────────╮\n│ Join Type: ANTI                        │\n│ Conditions: id IS NOT DISTINCT FROM id │\n│ ~1 row                                 │\n╰────────────────────┬───────────────────╯\n                     ├────────────────────────────────────╮\n╭─ Seq Scan ─────────┴───────────────────╮  ╭─ Seq Scan ──┴────────────╮\n│ Table: \"temp\".main.clients             │  │ Table: \"temp\".main.tags  │\n│ Type: Sequential Scan                  │  │ Type: Sequential Scan    │\n│ Projections: id                        │  │ Projections: cid         │\n│ ~3 rows                                │  │ Filters: cid IS NOT NULL │\n╰────────────────────────────────────────╯  │ ~1 row                   │\n                                            ╰──────────────────────────╯\n",
+        "count": 1,
+        "schema": [
+          [
+            "id",
+            "INTEGER"
+          ]
+        ],
+        "sample": [
+          "(3)"
+        ],
+        "times": [
+          0.320333,
+          0.299416,
+          0.273292,
+          0.422667,
+          0.307125,
+          0.271292,
+          0.261375,
+          0.25725
+        ],
+        "median": 0.286354
+      }
+    ]
+  }
+]
