@@ -1,5 +1,6 @@
 """Import one English DBMS_XPLAN text table without guessing missing statistics."""
 import re
+from decimal import Decimal, localcontext
 from .analysis import metadata, schema_object
 
 EXAMPLE = """SQL_ID  synthetic, child number 0
@@ -15,10 +16,25 @@ Predicate Information (identified by operation id):
    1 - filter(TRUNC("PLACED_AT")=TO_DATE('2024-02-29','YYYY-MM-DD'))"""
 
 
+def decimal_count(s):
+    # Preserve the bounded mantissa before computing a delta. A compact
+    # counter is still approximate to the underlying Oracle value.
+    # Preserve the pre-existing Python parser's unitless decimals and
+    # ASCII spacing, adding only T/P/E and exact intermediate arithmetic.
+    m = re.fullmatch(r"([0-9]+(?:\.[0-9]+)?)\s*([KMGTPE]?)", s or "", re.I | re.ASCII)
+    if m and len(m[1]) <= 20:
+        power = " KMGTPE".index(m[2].upper() if m[2] else " ")
+        # 20 mantissa chars + at most 18 exponent digits, with room for
+        # subtraction of unlike scales. Do not lose a small delta at 1e18.
+        with localcontext() as ctx:
+            ctx.prec = 60
+            return Decimal(m[1]).scaleb(3 * power)
+
+
 def number(s):
-    m = re.fullmatch(r"(\d+(?:\.\d+)?)\s*([KMG]?)", s or "", re.I | re.ASCII)
-    if m and len(m[1])<=20:
-        return float(m[1]) * 1000 ** " KMG".index(m[2].upper() or " ")
+    value = decimal_count(s)
+    if value is not None:
+        return float(value)
 
 
 def parse_plan(source, schema=None):
@@ -316,9 +332,13 @@ def compare(before,after):
                 state = 'ambiguous'
             delta = None
             if old and new and reason != "relocated" and not (old["inactive"] or new["inactive"]):
-                values = [number(v["buffers"]) for v in (old,new)]
+                values = [decimal_count(v["buffers"]) for v in (old,new)]
                 if None not in values and all(number(v["starts"]) for v in (old,new)):
-                    delta = values[1]-values[0]
+                    # Subtract before converting to the approximate JSON/UI
+                    # number, rather than subtracting two rounded floats.
+                    with localcontext() as ctx:
+                        ctx.prec = 60
+                        delta = float(values[1]-values[0])
             output.append(dict(reason=reason,buffer_delta=delta,id=n['id'], before=old, after=new, changes=changes, match=state))
     return output
 

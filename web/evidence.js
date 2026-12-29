@@ -9,7 +9,11 @@ function evidenceReport(mode,draft){
     findings:r.findings.map(x=>({title:x.title,offset:x.span,
       confidence:['низкая','средняя','высокая'].includes(x.confidence)?x.confidence:null})),
     candidates:r.alternatives.map(x=>({title:x.title,status:'гипотеза',offset:x.span}))};
-  const metric=v=>typeof v==='string'&&/^\d+(?:\.\d+)?(?: *[KMGT])?$/i.test(v)?v:null;
+  // Same bounded decimal counter contract as the plan importers; no arbitrary text.
+  const metric=v=>{
+    const m=typeof v==='string'&&/^([0-9]+(?:\.[0-9]+)?)(?: *([KMGTPE]))?$/i.exec(v);
+    return m&&m[0]===v&&m[1].length<=20?v:null;
+  };
   const elapsed=v=>typeof v==='string'&&/^\d+:[0-5]\d:[0-5]\d(?:\.\d+)?$/.test(v)?v:null;
   const id=v=>typeof v==='string'&&/^\d+$/.test(v)?v:null;
   if(mode==='pair'){
