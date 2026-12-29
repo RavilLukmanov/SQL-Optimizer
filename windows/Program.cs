@@ -114,6 +114,27 @@ namespace SqlOptimizerOffline
         internal const string CsvHeader="OWNER,TABLE_NAME,COLUMN_NAME,DATA_TYPE,NULLABLE";
         internal const string SampleCsv=CsvHeader+"\r\nDEMO,ORDERS,ID,NUMBER,N\r\nDEMO,ORDERS,PLACED_AT,DATE,Y";
         private const string IdText=@"[A-Z][A-Z0-9_$#]{0,29}";
+        // Same conservative unquoted-name guard as optimizer/verify.py.
+        // Oracle 12.2 SQL Reserved Words (including contextual keywords):
+        // https://docs.oracle.com/en/database/oracle/oracle-database/12.2/sqlrf/Oracle-SQL-Reserved-Words.html
+        private static readonly HashSet<string> ReservedNames = new HashSet<string>((
+            "ACCESS ADD ALL ALTER AND ANY AS ASC AUDIT " +
+            "BETWEEN BY CHAR CHECK CLUSTER COLUMN COLUMN_VALUE COMMENT COMPRESS " +
+            "CONNECT CREATE CURRENT CURRENT_DATE CURRENT_TIMESTAMP CURRENT_USER CURRVAL DATE DBTIMEZONE " +
+            "DECIMAL DEFAULT DELETE DESC DISTINCT DROP ELSE EXCLUSIVE EXISTS " +
+            "FALSE FETCH FILE FIRST FLOAT FOR FROM FULL GRANT " +
+            "GROUP HAVING IDENTIFIED IMMEDIATE IN INCREMENT INDEX INITIAL INNER " +
+            "INSERT INTEGER INTERSECT INTO IS JOIN LEFT LEVEL LHS " +
+            "LIKE LOCALTIMESTAMP LOCK LONG MAXEXTENTS MINUS MLSLABEL MODE MODIFY " +
+            "NESTED_TABLE_ID NEXTVAL NOAUDIT NOCOMPRESS NOT NOWAIT NULL NULLIF NUMBER " +
+            "OF OFFLINE ON ONLINE ONLY OPTION OR ORDER PCTFREE " +
+            "PRIOR PUBLIC RAW RENAME RESOURCE REVOKE RHS RIGHT ROW " +
+            "ROWID ROWNUM ROWS SELECT SESSION SESSIONTIMEZONE SESSION_USER SET SHARE " +
+            "SIZE SMALLINT SQLMVP_A SQLMVP_B SQLMVP_N SQLMVP_POS START SUCCESSFUL SYNONYM " +
+            "SYSDATE SYSTIMESTAMP TABLE THEN TO TRIGGER TRUE TRUNC UID " +
+            "UNION UNIQUE UPDATE USER VALIDATE VALUES VARCHAR VARCHAR2 VIEW " +
+            "WHENEVER WHERE WITH "
+            ).Split(new[]{' '},StringSplitOptions.RemoveEmptyEntries),StringComparer.Ordinal);
         private static readonly Regex CsvLine=Pattern(@"\A"+IdText+@","+IdText+@","+IdText+
             @",(?:DATE|NUMBER|VARCHAR2|NVARCHAR2|CHAR|NCHAR|TIMESTAMP(?:\([0-9]\))?),[YN]\z");
 
@@ -171,6 +192,15 @@ namespace SqlOptimizerOffline
             if (!m.Success)
             {
                 notes.AppendLine("CSV не привязан. Нужны OWNER.TABLE, один алиас и простое равенство из примера без CTE и кавычек в именах.");
+                return "";
+            }
+            // Reserve auto-rewrites and their verification SQL for valid unquoted
+            // identifiers only; never silently quote a different Oracle object.
+            string[] names = new[]{m.Groups["a"].Value,m.Groups["projection"].Value,m.Groups["col"].Value}
+                .Concat(m.Groups["table"].Value.Split('.')).ToArray();
+            if (names.Any(ReservedNames.Contains))
+            {
+                notes.AppendLine("Зарезервированный идентификатор. Нужна ручная сверка без автоматического изменения кавычек.");
                 return "";
             }
             string table=m.Groups["table"].Value+".";
@@ -342,7 +372,7 @@ FROM v26_counts;";
             return row.TryGetValue(name,out v) && v != "" && v != "-" ? v : "—";
         }
 
-        private static readonly Regex CounterCell = Pattern(@"\A[0-9]{1,16}(?:(?:\.[0-9]{1,3})? *[KMG])?\z");
+        private static readonly Regex CounterCell = Pattern(@"\A(?<digits>[0-9]+(?:\.[0-9]+)?)(?: *(?<unit>[KMGTPEkmgtpe]))?\z");
         private static readonly Regex OperationId = Pattern(@"\A(?:0|[1-9][0-9]{0,7})\z");
         private static readonly Regex MarkedId = Pattern(@"\A(?:- *\*?|\* *-?)? *[0-9]+\z");
         private static readonly Regex Duration = Pattern(@"\A[0-9]+:[0-5][0-9]:[0-5][0-9](?:\.[0-9]+)?\z");
@@ -350,12 +380,15 @@ FROM v26_counts;";
         private static double? Metric(string s)
         {
             if (s == "—") return null;
-            if (!CounterCell.IsMatch(s))
+            Match m = CounterCell.Match(s);
+            string digits=m.Groups["digits"].Value, suffix=m.Groups["unit"].Value;
+            if (!m.Success || digits.Length>20 || (suffix.Length==0 && digits.Contains(".")))
                 throw new FormatException("Некорректный счётчик. Проверьте заголовки, цифры и переносы.");
-            char suffix = s[s.Length-1];
-            int unit = "KMG".IndexOf(suffix)+1;
-            string digits = unit == 0 ? s : s.Substring(0,s.Length-1).Trim();
-            return Double.Parse(digits,Inv)*Math.Pow(1000,unit);
+            int unit = suffix.Length==0 ? 0 : "KMGTPE".IndexOf(suffix.ToUpperInvariant(),StringComparison.Ordinal)+1;
+            double n=Double.Parse(digits,Inv)*Math.Pow(1000,unit);
+            if (Double.IsNaN(n) || Double.IsInfinity(n))
+                throw new FormatException("Счётчик плана выходит за допустимые пределы.");
+            return n;
         }
 
         internal const string AfterPlan =
@@ -415,7 +448,7 @@ FROM v26_counts;";
             var b=new StringBuilder();
             b.AppendLine("До → после. Структурные гипотезы по уникальной операции, объекту и родителям.");
             b.AppendLine("Сверьте предикаты, алиасы, параметры и ALLSTATS LAST вручную. Ускорение не доказано.");
-            b.AppendLine("Только общие поля. K/M/G округлены. Время и Buffers вложенных строк не суммируются.");
+            b.AppendLine("Только общие поля. K/M/G/T/P/E округлены. Время и Buffers вложенных строк не суммируются.");
             int pairs=0;
             foreach (Step x in left.Rows)
             {
@@ -602,6 +635,12 @@ FROM v26_counts;";
             check(rejects("| 1 | FILTER | 0.5 | 1 | 50 |"));
             check(rejects("| 1 | FILTER | 1 | 1 | 50 |\n 2 | FILTER | 1 | 1 | 30 |"));
             check(!Plan(header+"| -* 1 | FILTER | 1 | 1 | 50 |").Contains("≈"));
+            check(Plan(header+"| 1 | FILTER | 1 | 10T | 1P |").Contains("Rows 10T"));
+            check(Metric("10T")==1e13 && Metric("1 P")==1e15 && Metric("2.5e")==2.5e18);
+            check(Metric("2.125K")==2125 && Metric("0")==0 && Metric("—")==null);
+            check(Metric("99999999999999999999E").HasValue && !Double.IsInfinity(Metric("99999999999999999999E").Value));
+            check(new[]{"1Q","1e3","1,5T","-1T","1TT","1.T","1.5","123456789012345678901E","1 T x"}.All(x=>rejects("| 1 | FILTER | 1 | "+x+" | 1 |")));
+            check(Compare(SamplePlan.Replace("| 60 |","| 1E |"),SamplePlan.Replace("| 60 |","| 1000000000000000001 |")).Contains("Buffers  1E → 1000000000000000001"));
             string report=Compare(SamplePlan,AfterPlan);
             check(report.Contains("#1 → #2") && report.Contains("Buffers  60 → 42"));
             check(!report.Contains("#1 → #1") && !report.Contains("Факт  A-Time"));
@@ -648,6 +687,13 @@ FROM v26_counts;";
             check(Verify(Example,pair,false,SampleCsv)==Manual);
             check(Verify(Example,pair,true,"")==Manual);
             check(Verify(Example,pair,true,SampleCsv.Replace("NUMBER","NCHAR")).Contains("Ручной протокол"));
+            check(new[]{"COMMENT","SIZE","ACCESS","NUMBER","SELECT"}.All(name =>
+                variantFor(Example.Replace("o.id","o."+name),SampleCsv.Replace(",ID,",","+name+","))==""));
+            check(variantFor(Example.Replace("o.placed_at","o.SIZE"),SampleCsv.Replace(",PLACED_AT,",",SIZE,"))=="");
+            check(variantFor(Example.Replace("demo.orders","demo.ACCESS"),SampleCsv.Replace(",ORDERS,",",ACCESS,"))=="");
+            check(variantFor(Example.Replace("demo.orders","COMMENT.orders"),SampleCsv.Replace("DEMO,","COMMENT,"))=="");
+            check(variantFor(Example.Replace("o.","SIZE.").Replace("orders o","orders SIZE"),SampleCsv)=="");
+            check(variantFor(Example.Replace("o.id","o.COMMENT_ID"),SampleCsv.Replace(",ID,",",COMMENT_ID,"))!="");
             check(Verify(Example,pair,true,SampleCsv.Replace("NUMBER","VARCHAR2")).Contains("WITH v26_rows"));
             check(Verify(Example,pair,true,SampleCsv.Replace("NUMBER","DATE")).Contains("WITH v26_rows"));
             check(Verify(Example+" ORDER BY o.id",pair,true,SampleCsv)==Manual);

@@ -32,3 +32,18 @@ for(const elapsed of ['GMT','12:64:23','00:01:03.20']){
  assert.equal(pair.pairs[0].after.elapsed,expected);
  assert.equal(pair.pairs[0].before.temp,null);
 }
+
+// Keep the exported evidence counter shape in sync with both plan importers.
+for(const v of ['0','10T','1 P','2.5e','2.125K','99999999999999999999E',
+                 '1Q','1e3','1,5T','-1T','1TT','1.T','0.5','123456789012345678901E','1 T x','1T\n','１T']){
+ const expected=['0','10T','1 P','2.5e','2.125K','99999999999999999999E','0.5'].includes(v)?v:null;
+ const n={...r.nodes[0],estimate:v,buffers:v,starts:v,actual:v,temp:v};
+ const single=report('plan',{result:{...r,nodes:[n]}});
+ const pair=report('pair',{result:{nodes:[{match:'paired',before:n,after:n}]}});
+ for(const key of ['estimate','buffers','starts','actual']){
+  assert.equal(single.nodes[0][key],expected,v+' single '+key);
+  assert.equal(pair.pairs[0].before[key],expected,v+' pair before '+key);
+  assert.equal(pair.pairs[0].after[key],expected,v+' pair after '+key);
+ }
+ assert.equal(pair.pairs[0].before.temp,expected,v+' pair temp');
+}

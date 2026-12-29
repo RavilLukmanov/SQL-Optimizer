@@ -4,6 +4,28 @@ import textwrap
 from datetime import date
 
 NAME = r'[A-Z][A-Z0-9_]{0,29}'
+# Unquoted physical names only. Oracle 12.2 SQL Reserved Words:
+# https://docs.oracle.com/en/database/oracle/oracle-database/12.2/sqlrf/Oracle-SQL-Reserved-Words.html
+# Also exclude system expressions, structural keywords and generated aliases.
+# Conservative rejection is safer than adding quotes to an invalid query.
+RESERVED_NAMES = frozenset((
+    'ACCESS ADD ALL ALTER AND ANY AS ASC AUDIT '
+    'BETWEEN BY CHAR CHECK CLUSTER COLUMN COLUMN_VALUE COMMENT COMPRESS '
+    'CONNECT CREATE CURRENT CURRENT_DATE CURRENT_TIMESTAMP CURRENT_USER CURRVAL DATE DBTIMEZONE '
+    'DECIMAL DEFAULT DELETE DESC DISTINCT DROP ELSE EXCLUSIVE EXISTS '
+    'FALSE FETCH FILE FIRST FLOAT FOR FROM FULL GRANT '
+    'GROUP HAVING IDENTIFIED IMMEDIATE IN INCREMENT INDEX INITIAL INNER '
+    'INSERT INTEGER INTERSECT INTO IS JOIN LEFT LEVEL LHS '
+    'LIKE LOCALTIMESTAMP LOCK LONG MAXEXTENTS MINUS MLSLABEL MODE MODIFY '
+    'NESTED_TABLE_ID NEXTVAL NOAUDIT NOCOMPRESS NOT NOWAIT NULL NULLIF NUMBER '
+    'OF OFFLINE ON ONLINE ONLY OPTION OR ORDER PCTFREE '
+    'PRIOR PUBLIC RAW RENAME RESOURCE REVOKE RHS RIGHT ROW '
+    'ROWID ROWNUM ROWS SELECT SESSION SESSIONTIMEZONE SESSION_USER SET SHARE '
+    'SIZE SMALLINT SQLMVP_A SQLMVP_B SQLMVP_N SQLMVP_POS START SUCCESSFUL SYNONYM '
+    'SYSDATE SYSTIMESTAMP TABLE THEN TO TRIGGER TRUE TRUNC UID '
+    'UNION UNIQUE UPDATE USER VALIDATE VALUES VARCHAR VARCHAR2 VIEW '
+    'WHENEVER WHERE WITH '
+).split())
 VALUE = r"(?:DATE +'[0-9]{4}-[0-9]{2}-[0-9]{2}'|[0-9]{1,15})"
 TERM = rf"(?:TRUNC *\( *{NAME} *\)|{NAME}) *(?:(?:<=|>=|<>|=|<|>) *{VALUE}|IS +(?:NOT +)?NULL)"
 QUERY = re.compile(rf"SELECT +({NAME}(?: *, *{NAME})*) +FROM +({NAME}(?:\.{NAME})?)"
@@ -26,12 +48,11 @@ def simple(raw):
     ordering = order.replace(' ', '').split(',') if order else []
     if len(ordering) != len(set(ordering)):
         raise ValueError("Повтор колонок ORDER BY. Укажите полный порядок без повторений.")
-    reserved = set("NULL CURRENT_USER SESSION_USER SELECT FROM WHERE AND OR NOT IS DATE TRUNC ORDER BY FETCH FIRST ROWS ONLY DISTINCT ALL TRUE FALSE DEFAULT GROUP HAVING UNION JOIN AS INTO".split())
-    identifiers = names + table.split('.')
+    identifiers = names + table.split('.') + ordering
     for term in re.finditer(TERM, sql.split(' WHERE ', 1)[-1] if ' WHERE ' in sql else ''):
         identifiers.append(re.match(rf'(?:TRUNC *[(] *)?({NAME})', term[0])[1])
-    if reserved.intersection(identifiers):
-        raise ValueError("Ожидаются имена физических колонок. Литералы и системные выражения не поддерживаются.")
+    for name in identifiers:
+        identifier(name)
     if set(re.findall(NAME,sql)) & set('SYSDATE SYSTIMESTAMP CURRENT_DATE CURRENT_TIMESTAMP LOCALTIMESTAMP USER UID ROWNUM ROWID NEXTVAL CURRVAL LEVEL SESSIONTIMEZONE DBTIMEZONE NULLIF SQLMVP_N'.split()):
         raise ValueError(DENY)
     for d in re.findall("'([^']+)'",sql):
@@ -47,10 +68,8 @@ CTE = re.compile(rf"WITH ({NAME}) AS *\((SELECT .+)\) SELECT ({PROJECTION}) FROM
 
 
 def identifier(value):
-    # Apply the same exclusions used by single-table queries to each part.
-    if value in {'LHS','RHS','SQLMVP_A','SQLMVP_B','SQLMVP_POS','INNER','ON','WITH','LEFT','RIGHT','FULL'}:
-        raise ValueError("Служебное имя или псевдоколонка. Смените алиас.")
-    simple(f'SELECT {value} FROM T')
+    if not re.fullmatch(NAME, value) or value in RESERVED_NAMES:
+        raise ValueError("Зарезервированный идентификатор или системное выражение. Нужна ручная сверка без автоматического изменения кавычек.")
 
 
 def projection(raw, aliases):
