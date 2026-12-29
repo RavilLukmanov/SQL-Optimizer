@@ -4,6 +4,10 @@
 
 [Русский README](README.ru.md) · [Windows source (V32)](windows/Program.cs) · [Windows build guide (Russian)](windows/Build-Windows-RU.txt)
 
+## Related project: OraLens
+
+[OraLens](https://github.com/RavilLukmanov/OraLens) is a companion offline Oracle SQL and PL/SQL reviewer for error diagnosis, static checks, editor and CI workflows. Use SQL Optimizer to explore conservative rewrite hypotheses, compare pasted execution plans and run fixed local synthetic experiments. These experiments do not establish actual Oracle performance or query equivalence.
+
 ## Choose an edition
 
 | Python/browser workbench | Windows C# (V32) |
